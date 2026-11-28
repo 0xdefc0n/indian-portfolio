@@ -2525,6 +2525,138 @@ encryption, and demo data only in every screenshot, image and post.
 - **References** (owner): velthian.com/fire.php, portfolio360.co.in/fire. M23 compares them with others and picks
   the best inputs and outputs. India-specific: inflation, step-up SIPs, the tax on withdrawals, EPF/PPF.
 
+Drafted in M27's first session from M23's recommendation (`docs/research/competitors/fire-calculators.md` §4), then
+decided by the owner on 2026-11-29 (decisions in bold).
+
+**Owner's decisions (2026-11-29):**
+- **The FIRE number is worked out year by year by default, with a "simple rule" switch.** The default adds up each
+  year's rising spending to the plan-until age. The switch uses a withdrawal-rate input instead (spend ÷ rate,
+  default 3.5%).
+- **Defaults with no published source:** healthcare inflation **8%**, education inflation **10%**, gold return
+  **10%**. Each is labelled as an assumption the user can change.
+- **Monte Carlo: yes, as an optional "Stress test" tab labelled illustrative,** with random returns (equity volatility
+  18%, debt 2%). Not bootstrapped from the Nifty TRI history (the niftyindices.com consent is still an M17 item).
+- **Extras in M27: one-off goals and the share link.** Not in M27: tax on withdrawals, other income after FI, coast
+  and barista FIRE (see "Later").
+
+**One calculator module:** `web/src/lib/fire.ts`, pure TypeScript with no React and no I/O. The public page, the
+signed-in page and M25b's landing teaser all call it, so the maths is written and tested once. The main model is
+yearly and deterministic (fixed returns). Amounts are in rupees; "today's ₹" means deflated by general inflation.
+
+**Inputs** (basic mode shows 1–7; "More assumptions" shows the rest; every default has a one-line "why" with its
+source):
+
+| # | Input | Default | Source / note |
+|---|---|---|---|
+| 1 | Current age | 35 | |
+| 2 | Target FI age | 50 | |
+| 3 | Plan until age | 90 | freefincal plans for 40+ years in retirement |
+| 4 | Monthly household expenses today | ₹75,000 | hint: leave out EMIs that end before FI |
+| 5 | Invested today | ₹25 L | one field in basic mode, split by asset in advanced |
+| 6 | Monthly SIP | ₹40,000 | |
+| 7 | Yearly SIP step-up | 10% | Finnovate's comparison |
+| 8 | General inflation | 7% | freefincal "min 7–8%"; Velthian 6% |
+| 9 | Healthcare share of spending, and its inflation | 10% at 8% | owner's default (Velthian flags faster healthcare inflation) |
+| 10 | Return before FI, per asset | equity 11%, debt/FD 7%, EPF 8.25%, PPF 7.1%, gold 10% | EPF FY26 and PPF Q3 FY27 notified rates; gold is the owner's default |
+| 11 | Return after FI | 8% | Finnovate; ≈1% real at 7% inflation (freefincal: ≤2% real) |
+| 12 | Equity share after FI | 50% | freefincal: early retirees "never exceeded 50%"; Saraogi 40%. Used by the stress test |
+| 13 | Split of "invested today" | equity / debt / EPF / PPF / gold | advanced mode only |
+| 14 | EPF monthly contribution | ₹0 | employee + employer |
+| 15 | One-off goals (repeatable, max 10) | none | name, age, today's ₹, own inflation (education default 10%) |
+| 16 | Method | Year by year · Simple rule | the simple rule shows a withdrawal-rate input, default 3.5% (freefincal, Saraogi) |
+| 17 | Lifestyle | Lean 0.7× · Regular · Fat 1.5× | Velthian 0.75/1.5, Finnovate 0.6/1.5 |
+
+**Formulas** (year t counts from today; n = FI age − age; N = plan-until − age):
+- **Spending in year t:** `12 × E₀ × L × [(1 − h)(1 + i)ᵗ + h(1 + i_h)ᵗ]`, where E₀ is item 4, L the lifestyle factor,
+  h the healthcare share. A goal adds `amount × (1 + i_goal)ᵗ` in its year.
+- **Before FI (t < n):** each asset grows at its own rate. The SIP is paid monthly at the start of each month:
+  `SIP_t = S₀(1 + g)ᵗ`, and a year's SIPs are worth `SIP_t × Σ_{m=0..11} (1 + r)^{(12−m)/12}` at year end. New SIPs go
+  into equity and debt in the proportion of today's equity/debt split (all equity when both are zero). EPF gets its
+  contribution the same way. A goal before FI is taken from the corpus at the start of its year, from equity and
+  debt in proportion.
+- **At FI:** everything (EPF and PPF included) joins one drawdown portfolio that grows at the after-FI return.
+- **After FI (n ≤ t < N):** at the start of each year, withdraw that year's spending and goals, then grow the rest at
+  the after-FI return.
+- **FIRE number** (the corpus needed at FI age, future ₹):
+  - *Year by year (default):* the present value of the after-FI withdrawals,
+    `Σ_{t=n..N−1} (spend_t + goals_t) / (1 + r_post)^{t−n}` (Portfolio360/Finnovate maths). A golden test checks that
+    the after-FI loop started with exactly this corpus ends at zero.
+  - *Simple rule:* `spend_n ÷ w`, plus the present value of the goals after FI.
+  - Also shown in today's ₹ and as a multiple of today's yearly spending.
+- **Withdrawal-rate check:** first year's withdrawal ÷ FIRE number. Banded with freefincal's thresholds: under 3.5%
+  "likely enough", 3.5–4.5% "grey area", over 4.5% "likely not enough", in existing design-system colours. In simple
+  mode it is the input itself, so it is the input's band.
+- **Projected corpus at FI age** at your SIP and step-up → **gap or surplus** → **progress %** (today's invested ÷ the
+  FIRE number in today's ₹, as Velthian shows it).
+- **FI age at today's pace:** the earliest age at which the projected corpus covers the FIRE number for retiring at
+  that age. "Not before {plan-until}" if never.
+- **Money lasts until:** the age at which the after-FI loop, started with the projected corpus at the target FI age,
+  can't pay a full year. "Past {plan-until}" if it never runs out.
+- **Required SIP** to retire at the target age: bisection on S₀, once with your step-up and once flat (g = 0), shown
+  side by side. Zero when the corpus is already enough.
+- **Lean, Regular, Fat:** the FIRE number and FI age for each lifestyle factor, side by side.
+
+**Scenarios** (chips under the result, each showing its FI age and "money lasts until"): inflation +1%, returns −2%,
+and "bad first year" (−25% on the portfolio in the first year after FI). Signed in also: step-up 0%, 5% and 15%.
+
+**Stress test (Monte Carlo, optional tab, "illustrative"):**
+- 1,000 paths, from today to the plan-until age, retiring at the target FI age with your SIP and step-up.
+- Each year, equity and debt returns are drawn at random: log-normal, so that the middle path matches the fixed
+  model, `ln(1 + R) ~ N(ln(1 + r), σ)` with σ = 18% for equity and 2% for debt. EPF, PPF and gold keep their fixed
+  rates (said on the page). After FI the portfolio is equity and debt by item 12, rebalanced each year; the
+  after-FI equity and debt means are set so their blend equals the after-FI return (equity gets +3 points over it,
+  debt the rest).
+- A seeded random generator (so a share link and the tests give the same result), on the main thread: 1,000 × ~55
+  years is well under a frame.
+- Output: the chance the money lasts to the plan-until age, and a 10th / 50th / 90th percentile band chart.
+
+**Outputs on the page:** the FIRE number (future and today's ₹, multiple), FI age at today's pace and its year, gap and
+progress, required SIP (flat and stepped up), the withdrawal-rate band, money lasts until, Lean / Regular / Fat, a
+corpus chart (accumulation and drawdown against the target line; goals show as dips), a collapsible year-by-year
+table (age, SIP in, withdrawal, closing balance), the scenarios, the stress-test tab, and "What this assumes" / "What
+this doesn't cover" boxes. "Doesn't cover" includes tax on withdrawals, sequence risk (beyond the stress test), EPF
+before 5 years of service and PPF before maturity. "Approximate, not investment advice."
+
+**EPF tax ✅ verified (2026-11-29),** for the "doesn't cover" text and for a later tax layer:
+- Withdrawals after 5 years of continuous service are tax-free (s.10(12) of the 1961 Act, carried into the Income-tax
+  Act, 2025); before 5 years they're taxable.
+- Interest on employee contributions above ₹2.5 L a year (₹5 L with no employer share) is taxed every year since
+  FY2021-22, not at withdrawal.
+- Interest earned after leaving the job is taxable at slab (ITAT rulings); the account keeps earning until 58.
+- Sources: Business Today 2026-06-10, 2026-07-02, 2026-09-04; ClearTax.
+
+**Public `/fire`:**
+- Prerendered with M25a's layout, in `PUBLIC_PAGES` (sitemap, metadata) and in `PUBLIC_NAV`. The H1, intro, method
+  and FAQ text are in the HTML; the calculator hydrates.
+- Computed in the browser. Nothing is sent or stored: no API call carries the inputs, and no analytics event either.
+- **Share link:** "Copy link" puts the inputs in the URL **hash** (never sent to the server); opening the link fills
+  the form.
+- A "Use my real portfolio" call to action goes to `/login` (or to the signed-in page when the app knows the session).
+- `FAQPage` JSON-LD for its questions (what is FIRE, why 3.5% not 4%, what's the FIRE number, Lean/Fat, is it advice).
+
+**Signed in** (`/app/fire`; not indexed):
+- **Pre-filled from data already in the browser** (snapshot + `/api/assets`; no new server reads of holdings):
+  - corpus by bucket: holdings' `asset_class` Equity, International and Stocks & bonds → equity; Hybrid → 65% equity /
+    35% debt; Debt → debt; Gold & silver and metals → gold; manual FD → debt; PPF → PPF; EPF → EPF (with its monthly
+    contribution);
+  - SIP: the sum of active SIPs, made monthly (weekly × 52/12, fortnightly × 26/12, quarterly ÷ 3);
+  - expenses, ages and goals are typed by the user.
+
+  Each pre-filled number shows its source and can be overridden.
+- **Combined or per member** (the member switch).
+- **Allocation note:** "your equity share is X%; the stress test assumes Y% after FI".
+- **Saved plan:** one per household. The user's inputs and overrides only (never a copy of holdings), sealed with the
+  household DEK, max 16 KB. `GET/PUT/DELETE /api/fire` through the tenant guard. In the account export and removed on
+  account deletion. Scenarios are not saved.
+
+**Later (not in M27):**
+- tax on withdrawals (equity LTCG above ₹1.25 L, debt at slab, EPF/PPF tax-free; per-member exemptions when signed
+  in), using the EPF findings above;
+- other income after FI, coast and barista FIRE;
+- a dashboard card ("FI in 2041 · 34%") and the trend of the FI date over time;
+- saved scenarios side by side; a suggested step-up from real SIP history; a glide path; NPS;
+- a stress test bootstrapped from Nifty TRI history once the niftyindices.com consent exists.
+
 ### 21.4 Benchmark score (D23, M28)
 - **0–100 per fund and stock**, against the category's index. Market data, the same for everyone, computed in the
   market DB, never per household. Labelled "not investment advice".
