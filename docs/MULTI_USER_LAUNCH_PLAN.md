@@ -2603,9 +2603,8 @@ and "bad first year" (−25% on the portfolio in the first year after FI). Signe
 - 1,000 paths, from today to the plan-until age, retiring at the target FI age with your SIP and step-up.
 - Each year, equity and debt returns are drawn at random: log-normal, so that the middle path matches the fixed
   model, `ln(1 + R) ~ N(ln(1 + r), σ)` with σ = 18% for equity and 2% for debt. EPF, PPF and gold keep their fixed
-  rates (said on the page). After FI the portfolio is equity and debt by item 12, rebalanced each year; the
-  after-FI equity and debt means are set so their blend equals the after-FI return (equity gets +3 points over it,
-  debt the rest).
+  rates (said on the page). After FI the one portfolio's return is drawn the same way around the after-FI return,
+  with σ = √((q × 18%)² + ((1 − q) × 2%)²), q being item 12 (equity and debt independent, rebalanced each year).
 - A seeded random generator (so a share link and the tests give the same result), on the main thread: 1,000 × ~55
   years is well under a frame.
 - Output: the chance the money lasts to the plan-until age, and a 10th / 50th / 90th percentile band chart.
@@ -2634,7 +2633,7 @@ before 5 years of service and PPF before maturity. "Approximate, not investment 
 - A "Use my real portfolio" call to action goes to `/login` (or to the signed-in page when the app knows the session).
 - `FAQPage` JSON-LD for its questions (what is FIRE, why 3.5% not 4%, what's the FIRE number, Lean/Fat, is it advice).
 
-**Signed in** (`/app/fire`; not indexed):
+**Signed in** (a fifth dashboard tab, "FIRE", at `/#fire`; not indexed):
 - **Pre-filled from data already in the browser** (snapshot + `/api/assets`; no new server reads of holdings):
   - corpus by bucket: holdings' `asset_class` Equity, International and Stocks & bonds → equity; Hybrid → 65% equity /
     35% debt; Debt → debt; Gold & silver and metals → gold; manual FD → debt; PPF → PPF; EPF → EPF (with its monthly
@@ -2648,6 +2647,20 @@ before 5 years of service and PPF before maturity. "Approximate, not investment 
 - **Saved plan:** one per household. The user's inputs and overrides only (never a copy of holdings), sealed with the
   household DEK, max 16 KB. `GET/PUT/DELETE /api/fire` through the tenant guard. In the account export and removed on
   account deletion. Scenarios are not saved.
+
+**As built (M27, 2026-11-29):**
+- `web/src/lib/fire.ts` (the calculator), `fire-portfolio.ts` (signed-in prefill), `fire-content.ts` (FAQ and the
+  "not advice" line, pure for the prerender); screens in `components/fire-calculator.tsx`, the public page
+  `pages/fire.tsx`, the tab `components/fire-tab.tsx`. Worker: `lib/fire-plan.ts`, `routes/fire.ts`, migration
+  `app/0015_fire_plan.sql`; the plan is in the account export as `fire_plan`.
+- **Signed in, it's a dashboard tab, not a separate page,** so it reuses the snapshot, the manual assets and the member
+  switch already loaded (no new reads). The phone's bottom bar has five items.
+- The EPF contribution rises with the SIP step-up (it's a share of salary).
+- A goal before FI is taken from equity, debt and gold in proportion; what they can't cover is reported, not borrowed.
+- The basic "Invested today" field becomes the split by kind when a link or the portfolio has more than equity.
+- With the defaults: FIRE number ≈ 35× a year's spending (first-year withdrawal 2.9%, "likely enough"). `plan()` takes
+  ~7 ms and the 1,000-path stress test ~40 ms, so it runs after typing settles (`useDeferredValue`).
+- `PublicPage.jsonLd` adds a page's own structured data (`/fire`: FAQPage). The header's "FIRE calculator" link is on.
 
 **Later (not in M27):**
 - tax on withdrawals (equity LTCG above ₹1.25 L, debt at slab, EPF/PPF tax-free; per-member exemptions when signed

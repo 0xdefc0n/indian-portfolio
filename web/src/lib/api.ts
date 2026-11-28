@@ -651,4 +651,18 @@ export const api = {
   keepSeparate: (id: string, other: string) => call<{ ok: true }>(`/api/members/${encodeURIComponent(id)}/keep-separate`, json({ other })),
   setStockCost: (body: StockCost) => call<{ cost: StockCost }>("/api/stocks/cost", { ...json(body), method: "PUT" }),
   deleteStockCost: (member_id: string, isin: string) => call<{ ok: true }>("/api/stocks/cost", { ...json({ member_id, isin }), method: "DELETE" }),
+  /** The FIRE tab's saved plan (M27): only the inputs the user saved, sealed with the household key. */
+  firePlan: () => call<{ plan: SavedFirePlan | null; updated_at: number | null }>("/api/fire"),
+  saveFirePlan: (plan: SavedFirePlan) => call<{ updated_at: number }>("/api/fire", { ...json(plan), method: "PUT" }),
+  deleteFirePlan: () => call<{ ok: true; removed: boolean }>("/api/fire", { method: "DELETE" }),
+}
+
+/**
+ * What the FIRE tab saves (plan §21.3): the user's own inputs, and the portfolio numbers they overrode (null: use
+ * the portfolio's). Never holdings.
+ */
+export type SavedFirePlan = {
+  v: 1
+  inputs: Partial<import("@/lib/fire").FireInputs>
+  overrides: { invested: import("@/lib/fire").Buckets | null; sip: number | null; epfMonthly: number | null }
 }

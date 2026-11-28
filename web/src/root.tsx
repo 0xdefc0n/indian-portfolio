@@ -15,7 +15,7 @@ import { forgetMe, loadMe } from "@/lib/me"
 import { countLaunch, useReloadWhenOnline } from "@/lib/pwa"
 import { LoginPage, VerifyLinkPage } from "@/pages/login"
 
-import { App, ConsentPage, LinkPage, MembersPage, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
+import { App, ConsentPage, FirePage, LinkPage, MembersPage, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
 
 
 /**
@@ -96,6 +96,7 @@ export function Root({ ssrPath }: { ssrPath?: string }) {
                 <Route path="/privacy" component={PrivacyPage} />
                 <Route path="/terms" component={TermsPage} />
                 <Route path="/security" component={SecurityPage} />
+                <Route path="/fire" component={FirePage} />
                 <Route path="/">{() => <SignedIn page={App} />}</Route>
                 <Route path="/members">{() => <SignedIn page={MembersPage} />}</Route>
                 <Route path="/settings">{() => <SignedIn page={SettingsPage} />}</Route>

@@ -1,6 +1,7 @@
 // Public pages and their metadata (plan §21.2, M25a). One list drives the prerender (scripts/prerender.mjs), the
 // sitemap, robots.txt and the document title on client-side navigation, so a page added here is everywhere at once.
 // M27 (/fire), M26 (/blog/*) and M25b (/) add their routes to PUBLIC_PAGES. Pure: no DOM, imported by Node too.
+import { FIRE_FAQ } from "./fire-content"
 
 export const SITE = {
   name: "PocketFolio",
@@ -21,9 +22,27 @@ export type PublicPage = {
   file: string
   /** The page's own <h1>, which the prerender checks is in the HTML. */
   h1: string
+  /** Structured data of its own, after Organization and WebSite. */
+  jsonLd?: () => object[]
 }
 
+/** FAQPage structured data from the questions shown on the page. */
+export const faqPage = (faq: readonly { q: string; a: string }[]) => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+})
+
 export const PUBLIC_PAGES: readonly PublicPage[] = [
+  {
+    path: "/fire",
+    file: "fire.html",
+    h1: "FIRE calculator",
+    title: "FIRE calculator for India",
+    description:
+      "Work out your FIRE number, the age you could stop working and the SIP you need, with Indian inflation and step-up SIPs. Nothing you type leaves your browser.",
+    jsonLd: () => [faqPage(FIRE_FAQ)],
+  },
   {
     path: "/privacy",
     file: "privacy.html",
@@ -55,7 +74,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
  * that isn't built yet (M27 turns on FIRE, M26 turns on Blog).
  */
 export const PUBLIC_NAV = [
-  { href: "/fire", label: "FIRE calculator", live: false },
+  { href: "/fire", label: "FIRE calculator", live: true },
   { href: "/blog", label: "Blog", live: false },
 ] as const
 
@@ -115,7 +134,7 @@ export function headTags(page: PublicPage, { indexable }: { indexable: boolean }
     `<meta name="twitter:title" content="${esc(title)}" />`,
     `<meta name="twitter:description" content="${esc(page.description)}" />`,
     `<meta name="twitter:image" content="${abs(SITE.image)}" />`,
-    ...structuredData().map(jsonScript),
+    ...[...structuredData(), ...(page.jsonLd?.() ?? [])].map(jsonScript),
   ].join("\n    ")
 }
 

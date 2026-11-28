@@ -20,6 +20,7 @@ import { accountRoutes } from './routes/account'
 import { assetRoutes } from './routes/assets'
 import { authRoutes } from './routes/auth'
 import { deviceRoutes } from './routes/devices'
+import { fireRoutes } from './routes/fire'
 import { jobRoutes } from './routes/jobs'
 import { marketRoutes } from './routes/market'
 import { memberRoutes } from './routes/members'
@@ -107,6 +108,7 @@ app.route('/', portfolioRoutes)
 app.route('/', sipRoutes)
 app.route('/', assetRoutes)
 app.route('/', tradebookRoutes)
+app.route('/', fireRoutes)
 app.route('/', metricRoutes)
 
 app.notFound((c) => c.json({ ok: false, code: 'not_found' }, 404))
