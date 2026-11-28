@@ -13,7 +13,8 @@ Code session each. If the two disagree, this file wins for order and scope, and 
 Claude updates this table at the end of every milestone. **The rows are in build order; the numbers are IDs, not
 order** (owner, 2026-11-26: M13 moved after M15, and M16 and M17 moved to the end, after M21. Owner, 2026-11-27:
 M22–M33 added from the owner's todo; Claude chose their order by ease and dependencies, see "Order notes". Owner,
-2026-11-27: M23–M27 and M30 moved after M21, before M16, so the research and the redesign cover every feature).
+2026-11-27: M23–M27 and M30 moved after M21, before M16, so the research and the redesign cover every feature. Owner, 2026-11-29: M25 split into
+M25a (foundation and landing design) and M25b (landing build and SEO pass), built M25a → M27 → M26 → M25b).
 
 | # | Milestone | Plan phase | Status | Date | Commit | Notes |
 |---|---|---|---|---|---|---|
@@ -43,9 +44,10 @@ M22–M33 added from the owner's todo; Claude chose their order by ease and depe
 | M23 | Competitor and market research | 9 | done (waiting for the owner to read the recommendations, `docs/research/COMPETITORS.md` §8) | 2026-11-27 | `31e90c4` | `docs/research/COMPETITORS.md` plus 4 sourced appendices in `docs/research/competitors/`: 17 products (INDmoney, Kuvera, ET Money, Groww, Zerodha, Value Research, MProfit, Wealthy, Tickertape, Portfolio360, Velthian, MF Central, PowerUp, NaviPlan, MFPA, Dezerv), 11 FIRE calculators, keyword clusters, 8 blog titles, subreddits and forums with their promotion rules. **Finding:** every big app needs an account (or OTP/KYC) per family member, and no one documents eCAS + CAS de-duplication across members; Portfolio360 is the closest twin but charges for the household view. Feature matrix, positioning line, landing sections + 3 headlines + 11 FAQ (M25), dashboard input (M24), FIRE inputs/outputs/method (M27). **Limits:** Reddit, etmoney.com and valueresearchonline.com refused the research tools (complaints from app stores, Trustpilot, forums and Reddit mirrors instead); no search volumes (autocomplete only). A manual Reddit pass is needed before M30 |
 | M24 | Premium design refresh, logo and dashboard redesign | 9 | blocked (needs owner: OK on staging after the next merge) | 2026-11-28 | `475ca47`, `8e59ef7`, `5920cd3`, `3f312f3` | Owner approved the look on 2026-11-27: the "Glass tile" wordmark, the owner's stacked app icon, dashboard direction A in its second version (Family with Everyone first, asset-class cards first, no statement dates, slow motion). The canvas was deleted at the owner's request; a local backup is in git-ignored `temp/design/`. **Built:** v2 tokens in `web/src/index.css` (gold `--primary` text-safe, `--gold` fill, glass, `cat-fd/ppf/epf/silver`, champagne `cat-gold`), `.glass`/`.glass-hero`/`.lift`/`.btn-gold`, gold default `Button`, sentence-case labels; `Wordmark` in both headers; `scripts/brand.mjs` (`npm run icons`) writes outlined wordmark SVGs, the app icon, favicon svg/ico, the PWA, maskable and Apple icons and the 120 px Google consent logo (replaces pwa-assets-generator); the new dashboard layout (`components/family.tsx`); theme colours `#0B0D12`/`#F5F3EE`; store screenshots regenerated (0 page errors). Plan §13 rewritten as the v2 reference and the `CLAUDE.md` rule updated. **Checks:** headless on demo data, 11 pages (4 dashboard tabs, members, settings, privacy, terms, security, login, link) at 360 and 1280 px, dark and light: 0 page errors, 0 overflow, 0 touch targets under 44 px on the phone (pre-existing small targets fixed: theme toggle, member switch, view-all links, Add buttons, XIRR info, transaction filters, Show details); consent screen 0 errors (its checkbox's 44 px target is its label); Add-statement dialog both sizes 0 errors. Contrast: every text pair AA in both themes (lowest 5.07:1). Web build and lint (only the 3 existing warnings) pass, 45 web tests pass. Later: email templates still use the old colours (`worker/src/lib/email.ts`); the login pitch copy waits for M25; `@vite-pwa/assets-generator` is now unused in devDependencies; a fund dialog wasn't opened in the headless run. **Owner follow-ups (2026-11-28):** unslop pass on every tab (adaptive overview with no empty slots, allocation donut back, Insights reordered with stock search), "Add asset" replaces "Add statement" (one list, OTP and Request hidden), returns per Assets section, short amounts with tap-for-full on phones, the app icon as favicon and every icon size rendered exactly. Headless on demo data, 7 household states, 360/1280 px, dark/light: 0 errors, overflow, small targets or half-empty cards |
 | M34 | Broker files as a source: holdings statements, in any order | 8 | done (ships to staging with the next merge; no real broker file was available for a check) | 2026-11-28 | `365d934` | Built to plan §21.13; "As built" there. Owner had no other broker's header, so researched: **Groww** (owner's layout), **Zerodha Console** (high confidence) and **Dhan** (quantities only, no buy price); Upstox, Angel One, ICICI, HDFC Sky, Kotak, 5paisa not found (Later, one real header each). One upload: a non-PDF on `POST /api/statements` is a broker file (holdings or tradebook by the header row). Whose: file PAN → same account → matching name → else 422 `needs_member` and the SPA asks. Members without a PAN (`no_pan`, migration `app/0014`), "Is this the same person?" merge/keep-separate. Broker averages: invested and returns, no XIRR ("needs buy dates"), no tax lots. A tradebook alone shows what it still holds. `SNAPSHOT_VERSION` 8. **Tests:** engine 138 pass (14 new: Groww plain + encrypted, Zerodha sheets, Dhan, kind detection, golden: broker only, CDSL + broker, two accounts, newer file same account, tradebook + holdings, share only in newer file, tradebook alone); worker 446 pass (8 new: whose/needs_member, account/PAN/name matching, newer/older file, same file twice, locked file, sealed storage, build without statements, delete, export, merge, keep separate); web 46 pass, build and lint (no new warnings). Headless on demo data, 360/1280 px, dark/light (Stocks, ETFs, Members, Whose step): 0 page errors, 0 overflow, no small targets in the new pieces. Fixed on the way: the web counted a broker-file ETF as a mutual fund. Real-file check: no broker file in `data/` or `engine/tests/private/` (0 files) |
-| M25 | Landing page and SEO foundation | 9 | todo | | | |
-| M26 | Blog | 9 | todo | | | |
+| M25a | Public site foundation and landing design | 9 | todo | | | |
 | M27 | FIRE calculator | 9 | todo | | | |
+| M26 | Blog | 9 | todo | | | |
+| M25b | Landing page build and full SEO pass | 9 | todo | | | |
 | M30 | Social marketing playbook (Reddit, LinkedIn, X) | 9 | todo | | | |
 | M16 | Hardening and load tests | 6 | todo | | | |
 | M31 | Cost per user and pricing study | 6 | todo | | | |
@@ -470,57 +472,46 @@ returns, XIRR "—"), CDSL + broker file (CDSL quantity, broker price, no double
 file from the same account, tradebook + holdings file for one share, a share only in the newer broker file, the same
 file twice, and the name-match merge. Screens checked headless at 360 px and desktop, dark and light, demo data only.
 
-## M25: Landing page and SEO foundation
-**Goal:** a public landing page that converts, and pages that Google and AI search engines can read.
-**Read:** plan §21.2, §13 (v2 from M24), `docs/research/COMPETITORS.md`.
-**Needs from owner:** OK on the landing copy (drafted from M23). OK to install the SEO skill after Claude's review (below).
-A Google Search Console property for `pocketfolio.in` (owner verifies it by DNS), done any time before M17.
-**From M23 (ask the owner before writing copy):** read `docs/research/COMPETITORS.md` §1 (positioning), §4 (landing) and §7 (keywords,
-AI search). Ask: (1) is the positioning line OK? (2) headline A, B or C (§4)? (3) the answer to FAQ 6, "is it free, and
-how do you make money?" (D7 says free with fair-use limits; pricing waits for M31), (4) robots.txt: allow
-`OAI-SearchBot` and `PerplexityBot`; block or allow `GPTBot` and `Google-Extended` (training)? Never invent proof
-points (§4).
+## M25a: Public site foundation and landing design
+**Goal:** the public-page groundwork that `/fire` (M27) and the blog (M26) build on, and an approved landing design
+that already includes the FIRE calculator and the blog.
+**Order:** owner, 2026-11-29: M25 split in two. M25a → M27 → M26 → M25b, so the landing page and the SEO pass see
+every public page.
+**Read:** plan §21.2, §21.3, §13 (v2 from M24), `docs/design/M24_DESIGN_SPEC.md`, `docs/research/COMPETITORS.md`.
+**Needs from owner:** answers to the four questions below. OK to install the SEO skill after Claude's review. OK on the
+landing design and copy (canvas, below).
+**From M23 (ask the owner before writing copy):** read `docs/research/COMPETITORS.md` §1 (positioning), §4 (landing) and
+§7 (keywords, AI search), and `docs/research/competitors/keywords-communities.md` (suggested section order). Ask:
+(1) is the positioning line OK? (2) headline A, B or C (§4)? (3) the answer to FAQ 6, "is it free, and how do you make
+money?" (D7 says free with fair-use limits; pricing waits for M31), (4) robots.txt: allow `OAI-SearchBot` and
+`PerplexityBot`; block or allow `GPTBot` and `Google-Extended` (training)? Never invent proof points (§4).
 **Build:**
 - **SEO tooling:** read the third-party code of github.com/AgricIDaniel/claude-seo (and what claudeseoskill.com
-  describes) in full and also https://github.com/seo-skills/geo-audit-skill. Check that it sends nothing anywhere and runs nothing unexpected. Write the review into
-  `docs/research/SEO.md`. Install it as a project skill only with the owner's OK. Then use it for an audit.
-- **Public pages are prerendered** at build time (real HTML, not only the SPA shell): `/` for signed-out visitors,
-  `/privacy`, `/terms`, `/security`, and the routes M26/M27 add. A signed-in visitor on `/` goes straight to the
-  dashboard (decide in the plan section how: cookie check in the Worker or a client redirect).
-- The landing page in design system v2: the sections recommended in M23, product visuals from demo data only, and calls
-  to action to `/login`.
-- Per page: title, description, canonical, Open Graph and Twitter cards (generated images), structured data
-  (`Organization`, `WebSite`, `SoftwareApplication`, `FAQPage`), `sitemap.xml`, `robots.txt`, `llms.txt`.
-  `noindex` on app routes.
-- Core Web Vitals budget for the landing page (LCP, CLS, JS size), measured headless.
+  describes) and https://github.com/seo-skills/geo-audit-skill in full. Check that they send nothing anywhere and run
+  nothing unexpected. Write the review into `docs/research/SEO.md`. Install as a project skill only with the owner's
+  OK. The audit itself runs in M25b, once every public page exists.
+- **Prerendering:** public routes are built as real HTML at build time (not only the SPA shell). Prove it on
+  `/privacy`, `/terms` and `/security`, in a way that M27 (`/fire`), M26 (`/blog/*`) and M25b (`/`) only add routes.
+  A signed-in visitor on `/` goes straight to the dashboard (decide in the plan section how: cookie check in the Worker
+  or a client redirect). Until M25b, signed-out `/` keeps today's behaviour.
+- **Public layout:** a shared header (logo, FIRE calculator, Blog, Sign in) and footer (legal pages) in design system
+  v2. A nav link only shows once its route exists.
+- **Metadata helper** used by every public page: title, description, canonical, Open Graph and Twitter tags,
+  `Organization` and `WebSite` structured data. `sitemap.xml` generated from the public route list, `robots.txt`
+  (staging always `noindex`), `noindex` on app routes.
+- **Landing design:** a design canvas (as in M24) with the M23 sections plus a FIRE section (what the public calculator
+  does, and what signed-in users get: the year they can reach FI from their real portfolio) and a latest-posts
+  section. Copy drafted from M23 and the owner's answers. Record the approved layout and copy in
+  `docs/design/M25_LANDING_SPEC.md`; the canvas is deleted after approval (local backup in `temp/design/`).
 
-**Done when:** the prerendered HTML contains the content and metadata (tested), structured data validates, Lighthouse
-SEO and accessibility scores are recorded in the plan, and the landing page is checked at 360 px and desktop, dark and
-light.
-
-## M26: Blog
-**Goal:** helpful articles that bring families to PocketFolio from Google and AI search.
-**Read:** plan §21.2, `docs/research/COMPETITORS.md` (keywords), `docs/research/SEO.md`.
-**Needs from owner:** a review of each draft. **A post goes live only after the owner's OK.**
-**From M23:** the 8 post titles and the keyword clusters are in `docs/research/COMPETITORS.md` §7, and the sources per post are in
-`docs/research/competitors/keywords-communities.md` §1. Ask the owner which posts to draft first, and recheck the CAS
-password rules against official sources before post 1 (published guides disagree, §3).
-**Build:**
-- `/blog` and `/blog/<slug>`, prerendered from Markdown in the repo, with a `draft` flag that keeps a post out of the
-  build, the sitemap and the feed. RSS feed, `Article` structured data, author and dates, related posts, a call to
-  action.
-- 6–8 researched drafts, for example: how to track a family's mutual funds in one place; what a CAS statement is and
-  how to download it (CAMS, KFintech, CDSL); one dashboard for every family member's PAN; LTCG harvesting; how SIP
-  dates move on holidays; FIRE in India. Final topics come from M23's keyword list. Each cites its sources and carries
-  "not investment advice". Screenshots use demo data only.
-
-**Done when:** a draft never reaches the built output (tested); published posts validate as `Article`; the owner has
-OK'd each post that goes live.
+**Done when:** the prerendered legal pages contain their content and metadata (tested); app routes are `noindex`;
+staging `robots.txt` blocks indexing; the signed-in `/` redirect works; `docs/research/SEO.md` exists; the owner has
+OK'd the landing design and copy.
 
 ## M27: FIRE calculator
 **Goal:** a FIRE (financial independence, retire early) calculator anyone can use without signing in, with a detailed
 plan from the user's real portfolio after sign-in.
-**Read:** plan §21.3, `docs/research/COMPETITORS.md` (FIRE section).
+**Read:** plan §21.3, `docs/research/COMPETITORS.md` (FIRE section), `docs/design/M25_LANDING_SPEC.md`.
 **Needs from owner:** OK on the plan section (inputs, formulas, outputs) written in the first session.
 **From M23 (ask the owner when writing the plan section):** read `docs/research/COMPETITORS.md` §6 and
 `docs/research/competitors/fire-calculators.md` §4. Ask: (1) the defaults that have no source: healthcare and education
@@ -528,17 +519,60 @@ inflation (10%?), gold return (8%?), Monte Carlo volatility; (2) include the opt
 (3) bootstrap from the Nifty TRI history M28 stores, given the niftyindices.com terms question? Verify the EPF
 withdrawal tax rules before modelling them.
 **Build:**
-- **Public `/fire`** (prerendered, SEO page): age, retirement age, monthly expenses, current savings, monthly SIP,
-  expected returns, inflation, withdrawal rate. Out: FIRE number, years to FI, the SIP needed, a corpus chart, and Lean,
-  Regular and Fat variants. Computed in the browser; nothing is sent or stored.
+- **Public `/fire`** (prerendered with M25a's layout and metadata helper, in the sitemap): age, retirement age, monthly
+  expenses, current savings, monthly SIP, expected returns, inflation, withdrawal rate. Out: FIRE number, years to FI,
+  the SIP needed, a corpus chart, and Lean, Regular and Fat variants. Computed in the browser; nothing is sent or
+  stored. A "use my real portfolio" call to action to `/login`.
 - **Signed-in analysis:** the current corpus, SIPs and allocation are read from the snapshot (plus manual assets when
-  M19/M29 exist). Shows the gap to the FIRE number, the required SIP, the projected FI date at today's pace, and
-  scenarios (returns, inflation, step-up SIP). Saved goal inputs are sealed with the household DEK.
-- A pure, unit-tested calculator module shared by both pages. "Approximate, not investment advice".
+  M19/M29 exist). The user sets a goal (target monthly expenses, retirement age). Shows the year and age they reach FI
+  at today's pace, the gap to the FIRE number, the required SIP to hit their target age, and scenarios (returns,
+  inflation, step-up SIP). Saved goal inputs are sealed with the household DEK.
+- A pure, unit-tested calculator module shared by both pages (and by the landing page's FIRE section in M25b).
+  "Approximate, not investment advice".
 
 **Done when:** golden tests for the formulas (inflation, step-up, withdrawal rate) pass; `/fire` sends no request with
-the inputs (tested headless); the signed-in view matches a hand calculation for a test household; the screens are
-checked at 360 px and desktop, dark and light.
+the inputs (tested headless); the prerendered `/fire` contains its content and metadata (tested); the signed-in view
+matches a hand calculation for a test household; the screens are checked at 360 px and desktop, dark and light.
+
+## M26: Blog
+**Goal:** helpful articles that bring families to PocketFolio from Google and AI search.
+**Read:** plan §21.2, `docs/research/COMPETITORS.md` (keywords), `docs/research/SEO.md`, `docs/design/M25_LANDING_SPEC.md`.
+**Needs from owner:** a review of each draft. **A post goes live only after the owner's OK.** M25b may start while
+drafts wait for review.
+**From M23:** the 8 post titles and the keyword clusters are in `docs/research/COMPETITORS.md` §7, and the sources per post are in
+`docs/research/competitors/keywords-communities.md` §1. Ask the owner which posts to draft first, and recheck the CAS
+password rules against official sources before post 1 (published guides disagree, §3).
+**Build:**
+- `/blog` and `/blog/<slug>`, prerendered from Markdown in the repo with M25a's layout and metadata helper, with a
+  `draft` flag that keeps a post out of the build, the sitemap and the feed. RSS feed, `Article` structured data,
+  author and dates, related posts, a call to action. A small "latest posts" list that M25b's landing page reuses.
+- 6–8 researched drafts, for example: how to track a family's mutual funds in one place; what a CAS statement is and
+  how to download it (CAMS, KFintech, CDSL); one dashboard for every family member's PAN; LTCG harvesting; how SIP
+  dates move on holidays; FIRE in India (links to `/fire`). Final topics come from M23's keyword list. Each cites its
+  sources and carries "not investment advice". Screenshots use demo data only.
+
+**Done when:** a draft never reaches the built output (tested); published posts validate as `Article`; the owner has
+OK'd each post that goes live.
+
+## M25b: Landing page build and full SEO pass
+**Goal:** the public landing page that converts, and every public page readable by Google and AI search engines.
+**Read:** plan §21.2, `docs/design/M25_LANDING_SPEC.md`, `docs/research/SEO.md`.
+**Needs from owner:** OK on the built landing page on staging. A Google Search Console property for `pocketfolio.in`
+(owner verifies it by DNS), done any time before M17.
+**Build:**
+- **The landing page** as approved in M25a, prerendered on `/` for signed-out visitors: the M23 sections, product
+  visuals from demo data only, calls to action to `/login`, the FIRE section (built on M27's calculator module) and the
+  latest published posts from M26 (drafts never appear).
+- **Metadata on every public page** (landing, `/fire`, `/blog/*`, legal): generated Open Graph and Twitter images,
+  `SoftwareApplication` and `FAQPage` structured data on the landing page, a complete `sitemap.xml`, and `llms.txt`
+  listing the public pages.
+- **SEO audit:** run the skill installed in M25a (or Claude's own checklist if the owner said no) across every public
+  page, fix what it finds, and record the result in `docs/research/SEO.md`.
+- Core Web Vitals budget for the landing page (LCP, CLS, JS size), measured headless.
+
+**Done when:** the prerendered landing HTML contains the content and metadata (tested); structured data validates on
+every public page; Lighthouse SEO and accessibility scores for each public page are recorded in the plan; the landing
+page is checked at 360 px and desktop, dark and light; the owner has OK'd it on staging.
 
 ## M30: Social marketing playbook (Reddit, LinkedIn, X)
 **Goal:** a plan for reaching families on Reddit, LinkedIn and X, with the first posts ready.
@@ -707,8 +741,8 @@ additions: the public pages (landing, blog, `/fire`) get CSP and caching checks,
 the existing token). OK on the recommendation.
 **Order:** after M16 (owner, 2026-11-27), so it uses measured numbers, not estimates.
 **From M23:** competitor prices are in `docs/research/COMPETITORS.md` §2 (free, ₹499, ₹999 + ₹749 per member, ₹1,499, ₹2,500, ₹2,999,
-₹18,000+), and what paid tiers sell (tax pack, family view, scores, FIRE, AI) is in §1.5. The study also answers M25's
-FAQ 6, "how do you make money?".
+₹18,000+), and what paid tiers sell (tax pack, family view, scores, FIRE, AI) is in §1.5. The study also answers the landing
+page's FAQ 6 (M25a), "how do you make money?".
 **Build:** `docs/research/COST_AND_PRICING.md`:
 - Cost per user per year at 1k, 10k and 100k users, by line item (containers, D1, R2, queues, email, BharatStock,
   domains), from the load tests and staging usage. Update plan §18.
@@ -754,7 +788,7 @@ FAQ 6, "how do you make money?".
 - Deploy through the manual production job.
 - Smoke test: sign-in, QR device link, upload, dashboard, export, delete with a test account.
 - Usage alerts on.
-- Public pages (M25–M27): the production sitemap is submitted in Search Console, and `robots.txt` allows indexing in
+- Public pages (M25a, M27, M26, M25b): the production sitemap is submitted in Search Console, and `robots.txt` allows indexing in
   production only (staging stays `noindex`).
 
 **Done when:** the launch checklist in plan §17 Phase 6 is ticked, and the owner confirms go-live.
@@ -815,8 +849,11 @@ every action is audited.
     - **Owner, 2026-11-27:** M23–M27 and M30 come after M21 and before M16, so the research and the redesign see every
       feature. M13 (QR login) and M18–M21 are built in the current design, and M24 restyles their screens along with
       the rest. M15's icons and screenshots are still redone in M24.
-    - M25 (landing + SEO) builds the prerendered public pages that M26 (blog) and M27 (`/fire`) reuse. M30 (social)
-      follows them, so the posts can link to real pages. All of these come before launch (owner).
+    - M25a builds the prerendered public pages, layout and metadata that M27 (`/fire`) and M26 (blog) reuse, and gets
+      the landing design approved with the FIRE and blog sections in it. M27 comes before M26: it has one owner stop
+      (its plan section), the blog's FIRE post links to it, and the blog's per-post reviews are the slowest step. M25b
+      builds the landing page and runs the SEO audit last, so it covers every public page (owner, 2026-11-29). M30
+      (social) follows them, so the posts can link to real pages. All of these come before launch (owner).
     - M29 (gold/silver) reuses M19's manual-asset model. M28 (score) needs M20's stock prices, so it comes after M20.
     - M31 (cost and pricing) needs M16's measured numbers (owner), and decides M32's AI model.
     - M32 (AI) and M33 (admin) come after launch (owner: admin last).
@@ -827,8 +864,9 @@ every action is audited.
   unless the owner asks otherwise.
 - **Owner inputs, by first milestone that needs them:** M0 branch OK · M4 Cloudflare Paid + token + domain · M5 Google
   clients + Email Sending domain (✅) + test emails · M10 R2 read-only token · M11 BharatStock OK · M14 legal details ·
-  M19/M21 OK on their plan sections (M21 also the brokers) · M24 OK on the design direction and the final look · M25 OK
-  on the landing copy and the SEO skill install, Search Console verified before M17 · M26 OK per blog post · M27/M28/M29
+  M19/M21 OK on their plan sections (M21 also the brokers) · M24 OK on the design direction and the final look · M25a
+  answers to the copy questions, the SEO skill install and OK on the landing design · M25b OK on the landing page on
+  staging, Search Console verified before M17 · M26 OK per blog post · M27/M28/M29
   OK on their plan sections · M30 the owner creates the accounts and posts · M16 load-test OK · M31 AI decision · M17
   Google production, email quota increase, go-live approval (legal review deferred ~6 months after launch, owner
   2026-11-26) · M33 `ADMIN_EMAILS` and the extra admin features.

@@ -5,11 +5,11 @@ import { useEffect, useRef, useSyncExternalStore } from "react"
 import { api } from "@/lib/api"
 import {
   type InstallAction, canInstall, installAction, installEligibility, markUploaded, openInstallSheet, promptInstall,
-  launchedFrom, readVisits, recordVisit, snapshot, subscribe,
+  launchedFrom, readVisits, recordVisit, serverSnapshot, snapshot, subscribe,
 } from "@/lib/install"
 
 export function useInstall() {
-  const s = useSyncExternalStore(subscribe, snapshot)
+  const s = useSyncExternalStore(subscribe, snapshot, serverSnapshot)
   const action = installAction({ platform: s.platform, canPrompt: s.canPrompt, standalone: s.standalone, installed: s.record.installed })
   return { ...s, action, installable: canInstall(action) }
 }

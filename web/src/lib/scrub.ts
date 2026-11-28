@@ -17,5 +17,6 @@ export function useScrub(): Scrub {
   return useSyncExternalStore(
     (l) => { listeners.add(l); return () => listeners.delete(l) },
     () => current,
+    () => null,
   )
 }

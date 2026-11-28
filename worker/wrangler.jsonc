@@ -10,8 +10,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "../web/dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    // "/" picks the app or the landing page by the session cookie (src/lib/home.ts, plan §21.2).
+    "run_worker_first": ["/api/*", "/", "/landing"]
   },
   "limits": { "cpu_ms": 30000 },
 

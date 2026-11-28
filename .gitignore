@@ -4,6 +4,7 @@ __pycache__/
 data/
 web/node_modules/
 web/dist/
+web/dist-ssr/
 
 # Multi-user build (docs/MILESTONES.md)
 engine/tests/private/

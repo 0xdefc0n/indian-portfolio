@@ -2259,12 +2259,12 @@ session each, with owner inputs and done-checks per milestone. Phase → milesto
 | 6 | M16, M31, M17 |
 | 7 | M18 |
 | 8 | M19–M21, M28, M29 |
-| 9 (design and growth) | M23–M27, M30 |
+| 9 (design and growth) | M23, M24, M25a, M25b, M26, M27, M30 |
 | 10 (after launch) | M32, M33 |
 
-The build order isn't the phase order (owner, 2026-11-26 and 2026-11-27): … M12 → M14 → M15 → M22 → M23 → M24 →
-**M13** → M25 → M26 → M27 → M30 → M18 → M19 → M29 → M20 → M28 → M21 → **M16** → M31 → **M17** (production launch)
-→ M32 → M33. Why: see MILESTONES.md "Order notes".
+The build order isn't the phase order (owner, 2026-11-26, 2026-11-27 and 2026-11-29): … M12 → M14 → M15 → M22 →
+**M13** → M18 → M19 → M29 → M20 → M28 → M21 → M23 → M24 → M34 → M25a → M27 → M26 → M25b → M30 → **M16** → M31 →
+**M17** (production launch) → M32 → M33. Why: see MILESTONES.md "Order notes".
 
 The phase text below stays the reference for acceptance criteria. Each phase ends with its acceptance criteria met and
 a commit/PR.
@@ -2448,7 +2448,7 @@ encryption, and demo data only in every screenshot, image and post.
 - **Scope:** every existing screen, plus a redesigned dashboard (same data, new hierarchy). The M15 icons and store
   screenshots are regenerated. M24 rewrites §13 as the v2 reference and updates the `CLAUDE.md` hard rule.
 
-### 21.2 Public pages: landing, SEO, blog (D22, M25, M26)
+### 21.2 Public pages: landing, SEO, blog (D22, M25a, M25b, M26)
 - **Prerendered:** public routes (`/`, `/blog/*`, `/fire`, legal pages) are built as real HTML at build time and served
   by Workers Static Assets. App routes stay SPA and `noindex`. A signed-in visitor on `/` goes to the dashboard.
 - **Metadata:** title, description, canonical, Open Graph/Twitter images, structured data (`Organization`, `WebSite`,
@@ -2459,7 +2459,63 @@ encryption, and demo data only in every screenshot, image and post.
 - **Blog:** Markdown in the repo with a `draft` flag. Claude drafts 6–8 posts from M23's keyword research; **each goes
   live only after the owner's OK**. Every post cites sources and says "not investment advice".
 - **Landing content:** from M23 (positioning, sections, FAQ). Its main point: one private place for the whole
-  family's investments, from the statements they already have.
+  family's wealth, from the statements they already have.
+
+**Owner's decisions (2026-11-29, M25a):**
+- **Positioning:** say "wealth", not "investments": "your whole family's wealth in one place". M23's line is the
+  starting point, but "Free, and nothing to sell you" is rewritten. The copy must not read as machine-written.
+- **Headline A** ("Your whole family's investments, in one private dashboard"), reworded with "wealth".
+- **FAQ 6, "how do you make money?":** say it openly. Free now; some features may become paid later. M31 decides
+  which.
+- **robots.txt (production):** allow everything public to every crawler. That includes the AI search bots
+  (`OAI-SearchBot`, `PerplexityBot`) and the AI training bots (`GPTBot`, `Google-Extended`). `/api/` is disallowed
+  for all of them.
+
+**As built (M25a):**
+- **One list of public pages:** `web/src/lib/seo.ts` `PUBLIC_PAGES`. It drives the prerender, the head tags, the
+  sitemap and the document title on client-side navigation. M27, M26 and M25b add their routes there. `PUBLIC_NAV`
+  turns the header's FIRE and Blog links on once those pages exist.
+- **How pages are prerendered:**
+  - `npm run build` = `tsc` → `vite build` → `vite build --ssr src/entry-server.ts` → `scripts/prerender.mjs`.
+  - The app's route tree is shared by the browser and the build (`src/root.tsx`).
+  - The build renders each page with React's `prerender` (which waits for the lazy page chunks) and writes
+    `dist/<page>.html`. `privacy.html` serves `/privacy`, because Workers Static Assets uses auto-trailing-slash.
+  - The browser hydrates a page that arrives with HTML and mounts the empty app shell as before.
+  - The build fails if a page renders without its `<h1>`.
+- **Changes for the server render:**
+  - The install store has a server snapshot.
+  - The theme toggle picks its icon with CSS (`dark:`), so the hydrating render matches.
+  - The service-worker hook is stubbed in the server build.
+  - `/api/me` caching moved to `lib/me.ts`, so the public header can say "Your portfolio" instead of "Sign in" once
+    the app has seen the session.
+- **Indexing by environment:**
+  - Only `SITE_ENV=production` (set in `deploy-production.yml`) builds indexable pages and the crawlable robots.txt.
+  - Every other build (staging, local, CI) is blocked everywhere: `noindex` on every page, `Disallow: /` in
+    robots.txt, and `X-Robots-Tag: noindex` on every asset (`_headers`).
+  - The app shell (`index.html`, served for every app route) is always `noindex`.
+- **Metadata on every public page:**
+  - title, description, canonical (always `https://pocketfolio.in`), Open Graph and Twitter tags;
+  - `Organization` and `WebSite` JSON-LD;
+  - `sitemap.xml` from `PUBLIC_PAGES`.
+
+  The share image is the app icon until M25b makes one per page.
+- **What "/" serves, decided in the Worker** (`worker/src/lib/home.ts`, `run_worker_first: ["/api/*", "/",
+  "/landing"]`):
+  - A request with Better Auth's session cookie gets the app shell, which opens the dashboard.
+  - Any other request gets `dist/landing.html` (M25b). Until it exists, it gets the app shell, which sends the visitor
+    to `/login` as today.
+  - `/landing` itself redirects to `/`. Responses carry `Vary: Cookie`.
+  - Only the cookie's presence is checked: no D1 read and no extra API call for visitors.
+
+  Not a client redirect, because that would flash the landing page to signed-in users and cost every visitor a
+  `/api/me` call.
+- **For M25b:**
+  - The service worker precaches the app shell, not the prerendered pages, and its navigation fallback is the shell.
+    So in a browser that already has the service worker, a signed-out `/` gets the shell. M25b makes the SPA's `/`
+    render the landing page for a signed-out visitor, instead of going to `/login`. The landing page should therefore
+    be a normal React page in the app.
+  - The share images, `SoftwareApplication`/`FAQPage` JSON-LD and `llms.txt`.
+  - The SEO tooling review is in `docs/research/SEO.md`.
 
 ### 21.3 FIRE calculator (D22, M27)
 - **Public `/fire`:** runs entirely in the browser; the inputs are never sent or stored. An SEO page.

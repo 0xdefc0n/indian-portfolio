@@ -29,8 +29,9 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      # Build first: src/prerender.test.ts checks the prerendered pages in dist/ (plan §21.2).
       - run: npm run build
+      - run: npm test
 
   engine:
     name: Engine (pytest)

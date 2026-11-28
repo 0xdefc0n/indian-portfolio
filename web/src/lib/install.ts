@@ -214,6 +214,24 @@ export function snapshot(): Snapshot {
   return state
 }
 
+/**
+ * The state before the browser has been looked at: the build-time prerender (plan §21.2) and the first render of a
+ * prerendered page, which must match it. Nothing shows; the real snapshot takes over right after hydration.
+ */
+const SERVER: Snapshot = {
+  platform: "other",
+  mobile: false,
+  canPrompt: false,
+  standalone: false,
+  launchedFromApp: false,
+  record: EMPTY_RECORD,
+  sheet: null,
+  shownThisSession: false,
+  uploadedAt: null,
+  justInstalled: false,
+}
+export const serverSnapshot = () => SERVER
+
 export function subscribe(l: () => void) {
   listeners.add(l)
   return () => listeners.delete(l)
