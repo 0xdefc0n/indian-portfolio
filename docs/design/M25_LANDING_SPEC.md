@@ -1,0 +1,85 @@
+# M25a: landing page design (approved)
+
+The owner approved this on 2026-11-29, after three rounds on a private design canvas. The canvas has since been deleted
+at the owner's request. A local backup is in `temp/design/m25a-landing/` (git-ignored, never committed): `Main.dc.html`
+(desktop), `Phone.dc.html` (390 × 844) and `canvas.json`. All names and figures on the boards are made-up demo data.
+M25b builds the page from this file and the backup.
+
+It uses design system v2 as it is (plan §13, `docs/design/M24_DESIGN_SPEC.md`): Geist and Geist Mono, gold accent,
+glass cards, dark first with the theme toggle. No new colours: the security strip's green is the existing `--gain`.
+
+## 1. Owner's decisions (2026-11-29)
+
+- **Say "wealth", not "investments".** Copy must read as written by a person, not generated (no "Free, and nothing to
+  sell you" style slogans).
+- **Headline:** "Your whole family's wealth, in one place." This was the board's default of the three "wealth" versions
+  of option A. The alternatives were "Your family's wealth, in one private dashboard." and "One place for your whole
+  family's wealth."
+- **One call to action:** "Get started free" (gold), plus "See a demo family", which scrolls to the demo card. This is
+  used in the hero and in the closing section. Google and the email link are offered on `/login`, not on the landing
+  page. The header keeps a small "Sign in" link.
+- **A security strip right after the hero,** with a green shield and lock.
+- **Scroll reveal:** sections appear as the visitor scrolls.
+- **The phone is its own layout,** with far fewer boxes. It is not the desktop page squeezed down.
+- **FAQ 6:** free today; some features may become paid later, and we'll say which first. robots.txt allows the AI
+  crawlers (plan §21.2).
+
+## 2. Sections, in order
+
+| # | Section | Desktop | Phone |
+|---|---|---|---|
+| 1 | Header | Wordmark; FIRE calculator and Blog links (once live); theme toggle; "Sign in" | Frosted header that stays on top: wordmark, theme toggle, "Sign in" |
+| 2 | Hero | H1 and sub on the left. On the right, the demo family card (`glass-hero`): member chips (Everyone, Asha, Vikram, Meera), total, today's change, a value chart, four asset-class tiles with bars, XIRR | H1, sub and the CTAs. Then the demo family with no card around it: chips in a swipe row, big number, full-width chart, a 2 × 2 asset-class grid |
+| 3 | Security strip | Glass card. Shield with lock on the left. "Your family's data stays locked to your family" and four green-ticked points in a row. Link to `/security` | Shield beside the heading, then the four points in a 2 × 2 list with no box |
+| 4 | How it works | Three glass cards (01–03) | A vertical timeline: gold numbered dots on a line that draws as you scroll |
+| 5 | What you'll see | Five feature tiles in a 3 + 2 grid | The same five as swipeable cards; the card in the middle is in full focus |
+| 6 | Why not a spreadsheet, or an app everyone joins? | A table: spreadsheet, apps where each person signs up, PocketFolio | One list with a three-way switch (PocketFolio / Spreadsheet / Other apps) |
+| 7 | FIRE teaser | Live calculator card (age, expenses, invested, SIP → the age you're free, FIRE number), beside a "Signed in, it uses your real portfolio" card | One card: the result first, as a big gold age, then the sliders. Then the signed-in teaser as a plain sentence and a link |
+| 8 | What happens to your data | Six facts in glass cards, two columns | A plain list with gold icons and short lines |
+| 9 | A note from the maker | Glass card. **The text is the owner's to write** (placeholder on the boards) | A large quote with a gold quote mark, no box |
+| 10 | From the blog | Three post cards (M26's published posts only; never drafts) | The same as swipeable cards |
+| 11 | Questions | The 11 FAQs as an accordion | The same |
+| 12 | Closing call to action | `glass-hero` band: "See your family's wealth in one place", "Get started free" and "See a demo family" | Open text over a soft gold glow, with the same two actions |
+| 13 | Footer | "Not investment advice…", plus links: FIRE calculator, Blog, Privacy, Terms, Security, Contact | The same, stacked |
+
+## 3. Copy
+
+- **Sub (desktop):** "Upload each person's statement from CAMS, KFintech, NSDL or CDSL. You'll see their mutual funds,
+  shares, deposits and gold together, valued at today's prices. Nobody else in the family has to install anything."
+  The phone uses a shorter version of the same text.
+- **Under the hero buttons:** "Sign in with Google or a one-time email link. Nothing to install."
+- **Security strip.** Every point is something the code already does; the strip never claims more:
+  - AES-256 encryption, with a separate key for each family.
+  - Built for the DPDP Act: India's Digital Personal Data Protection Act, 2023 (consent, access and deletion).
+  - PDFs deleted after reading; statement passwords are never stored.
+  - No one else looks: PocketFolio has no screen or tool to view your portfolio.
+
+  **Deliberately not used:**
+  - "RBI compliant": PocketFolio isn't an RBI-regulated entity.
+  - "DPDP compliant": the legal review is deferred, so we say "built for".
+- **FAQ answers:** as on the boards. Two need checking before launch:
+  - 2, the CAS password: M26 rechecks the rules against official sources.
+  - 11, minors' folios.
+- **Never invent proof points:** no user counts, ratings or quotes until they are real (M23 §4).
+
+## 4. Motion
+
+- **Load:** the hero rises in. Nothing else moves on load except the security strip.
+- **Scroll reveal:** CSS scroll-driven animations (`animation-timeline: view()`), with no script.
+  - Headings, cards, list rows and FAQ rows fade in, rise about 32 px and come into focus.
+  - Siblings follow one after another.
+  - Swipe cards on the phone settle into focus as they reach the middle (`view(inline)`).
+  - Browsers without view timelines, and visitors who prefer reduced motion, simply see everything.
+- **Security strip:** the shield and lock are always drawn. A light runs once around the shield's edge, the open
+  shackle clicks shut and the green glow brightens. It plays once, never loops, and is off with reduced motion. On the
+  phone it plays as you scroll to it.
+- **Speed:** slow and smooth throughout (cubic-bezier(.2,.7,.2,1), 0.5–0.9 s); `.lift` hover on desktop cards.
+
+## 5. For M25b
+
+- Build the page as a normal React page in the app (plan §21.2, "As built"). It is prerendered for signed-out visitors
+  on `/`.
+- **The demo card and the FIRE teaser are interactive** and run in the browser only. The FIRE teaser reuses M27's
+  calculator module and sends nothing.
+- **Pick the screenshots and the demo family** from synthetic data only.
+- **Check the security strip's wording against the code** again before launch.
