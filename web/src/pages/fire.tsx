@@ -56,7 +56,7 @@ export function FirePage() {
           </p>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
           <div className="space-y-4 lg:sticky lg:top-4">
             <FireInputsPanel value={x} onChange={setInputs} />
             <div className="flex flex-wrap items-center gap-3">

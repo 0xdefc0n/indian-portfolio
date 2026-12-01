@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   accumulate, bandOf, DEFAULTS, drawdown, drawReturn, type FireInputs, fiAgeAtPace, fireNumber, fireNumberWithShock, fromHash, goalsIn,
-  needIn, plan, projected, requiredSip, sanitize, scenarios, sipYearFactor, spendIn, stressTest, toHash,
+  investedToday, LEDGER_MAX_AGE, needIn, plan, projected, requiredSip, sanitize, scenarios, sipYearFactor, spendIn, stressTest, toHash,
 } from "@/lib/fire"
 import { equityShare, prefill } from "@/lib/fire-portfolio"
 
@@ -82,6 +82,93 @@ describe("step-up SIP and the build phase", () => {
     expect(rows[0]!.balance).toBeCloseTo(70_000, 6)
     expect(rows[1]!.balance).toBe(0)
     expect(rows[1]!.unpaid).toBeCloseTo(30_000, 6)
+  })
+})
+
+describe("other assets", () => {
+  it("each grows at its own rate, with its monthly addition at the start of each month", () => {
+    // 1,00,000 × 1.1 + 1,000 × f(10%); paid in 12,000; growth = what's left after start and paid in
+    const x = base({ others: [{ name: "NPS", amount: 1_00_000, rate: 0.1, monthly: 1_000 }] })
+    const { rows, others, total } = accumulate(x, 1)
+    const end = 1_10_000 + 1_000 * sipYearFactor(0.1)
+    expect(others[0]).toBeCloseTo(end, 6)
+    expect(total).toBeCloseTo(end, 6)
+    expect(rows[0]!.start).toBe(1_00_000)
+    expect(rows[0]!.paidIn).toBe(12_000)
+    expect(rows[0]!.growth).toBeCloseTo(end - 1_12_000, 6)
+  })
+
+  it("count in the projection and in today's progress", () => {
+    const one = base({ invested: { ...zero, equity: 1_00_000 }, returns: { ...flat, equity: 0.1 }, fiAge: 37 })
+    const two = { ...one, others: [{ name: "Bond", amount: 50_000, rate: 0.05, monthly: 0 }] }
+    // 2 years: 50,000 × 1.05² = 55,125 more
+    expect(projected(two) - projected(one)).toBeCloseTo(55_125, 6)
+    expect(plan(two).progress / plan(one).progress).toBeCloseTo(1.5, 10)
+  })
+
+  it("a goal before FI takes from them in proportion with equity, debt and gold", () => {
+    // 50,000 equity + 50,000 other at 0%, a 40,000 goal: 30,000 left in each
+    const x = base({
+      age: 30, fiAge: 40, invested: { ...zero, equity: 50_000 }, returns: flat,
+      others: [{ name: "RD", amount: 50_000, rate: 0, monthly: 0 }],
+      goals: [{ name: "Car", age: 30, amount: 40_000, inflation: 0 }],
+    })
+    const r = accumulate(x, 1)
+    expect(r.buckets.equity).toBeCloseTo(30_000, 6)
+    expect(r.others[0]).toBeCloseTo(30_000, 6)
+    expect(r.rows[0]!.unpaid).toBe(0)
+  })
+
+  it("returns −2% lowers their rates too", () => {
+    const x = base({ fiAge: 45, expenses: 10_000, others: [{ name: "X", amount: 50_00_000, rate: 0.1, monthly: 0 }] })
+    const s = scenarios(x).find((v) => v.id === "returns")!
+    expect(s.fiAge ?? 999).toBeGreaterThan(fiAgeAtPace(x)!)
+  })
+
+  it("are kept safe: capped, clamped, named", () => {
+    const x = sanitize({ ...DEFAULTS, others: [...Array(12)].map(() => ({ name: 5 as unknown as string, amount: -1, rate: 3, monthly: Number.NaN })) })
+    expect(x.others).toHaveLength(10)
+    expect(x.others[0]).toEqual({ name: "Other", amount: 0, rate: 0.5, monthly: 0 })
+  })
+})
+
+describe("the year-by-year table", () => {
+  it("each row adds up: start + added − taken out + growth = year end", () => {
+    const p = plan(sanitize({
+      ...DEFAULTS, others: [{ name: "NPS", amount: 3_00_000, rate: 0.09, monthly: 5_000 }],
+      goals: [{ name: "School", age: 40, amount: 10_00_000, inflation: 0.1 }, { name: "Trip", age: 60, amount: 5_00_000, inflation: 0.07 }],
+    }))
+    let prev = investedToday(p.inputs)
+    for (const r of p.ledger) {
+      const out = r.phase === "fi" ? r.withdrawal : r.goal - r.unpaid
+      expect(r.start).toBeCloseTo(prev, 4)
+      expect(r.start + r.paidIn - out + r.growth).toBeCloseTo(r.balance, 4)
+      prev = r.balance
+    }
+  })
+
+  it("stops in the year the money runs out", () => {
+    // 6,00,000 at 0%, 1,20,000 a year from 40: ages 40–44 paid, nothing at 45
+    const p = plan(base({ age: 40, fiAge: 40, untilAge: 90, expenses: 10_000, inflation: 0, postReturn: 0, invested: { ...zero, equity: 6_00_000 } }))
+    expect(p.lastsTo).toBe(45)
+    expect(p.runsOutAt).toBe(45)
+    expect(p.ledger.map((r) => r.age)).toEqual([40, 41, 42, 43, 44, 45])
+    expect(p.ledger.at(-1)!.balance).toBe(0)
+  })
+
+  it("runs on past plan-until while the money lasts", () => {
+    // 24,00,000 = 20 years of 1,20,000, plan until 50: lasts to 60 (out at 60)
+    const p = plan(base({ age: 40, fiAge: 40, untilAge: 50, expenses: 10_000, inflation: 0, postReturn: 0, invested: { ...zero, equity: 24_00_000 } }))
+    expect(p.runsOutAt).toBeNull()
+    expect(p.lastsTo).toBe(60)
+    expect(p.ledger).toHaveLength(21)
+    expect(p.rows).toHaveLength(10)
+  })
+
+  it("ends at the age cap when it never runs out", () => {
+    const p = plan(base({ age: 40, fiAge: 40, expenses: 10_000, inflation: 0, postReturn: 0.1, invested: { ...zero, equity: 1_00_00_000 } }))
+    expect(p.lastsTo).toBeNull()
+    expect(p.ledger.at(-1)!.age).toBe(LEDGER_MAX_AGE - 1)
   })
 })
 
@@ -216,6 +303,13 @@ describe("scenarios", () => {
   })
 })
 
+describe("scenarios: step-ups", () => {
+  it("leaves out a step-up equal to the user's own (it would repeat their plan)", () => {
+    const s = scenarios(sanitize({ ...DEFAULTS, stepUp: 0.05 }), { stepUps: [0, 0.05, 0.15] })
+    expect(s.map((v) => v.id)).toEqual(["inflation", "returns", "bad-year", "step-0", "step-15"])
+  })
+})
+
 describe("stress test (illustrative)", () => {
   it("the middle of a log-normal draw is the fixed rate", () => {
     expect(drawReturn(0.11, 0.18, 0)).toBeCloseTo(0.11, 12)
@@ -245,6 +339,7 @@ describe("share link", () => {
     const x = sanitize({
       ...DEFAULTS, invested: { equity: 10_00_000, debt: 2_00_000, epf: 5_00_000, ppf: 1_50_000, gold: 50_000 }, epfMonthly: 7_200,
       method: "swr", swr: 0.033, lifestyle: 0.7, goals: [{ name: "Riya's college", age: 48, amount: 25_00_000, inflation: 0.1 }],
+      others: [{ name: "NPS & more", amount: 4_00_000, rate: 0.095, monthly: 5_000 }, { name: "Crypto", amount: 1_00_000, rate: -0.05, monthly: 0 }],
     })
     const h = toHash(x)
     expect(h.startsWith("#fire=1&")).toBe(true)

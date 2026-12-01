@@ -2661,6 +2661,28 @@ before 5 years of service and PPF before maturity. "Approximate, not investment 
 - With the defaults: FIRE number ≈ 35× a year's spending (first-year withdrawal 2.9%, "likely enough"). `plan()` takes
   ~7 ms and the 1,000-path stress test ~40 ms, so it runs after typing settles (`useDeferredValue`).
 - `PublicPage.jsonLd` adds a page's own structured data (`/fire`: FAQPage). The header's "FIRE calculator" link is on.
+- **Owner additions (2026-12-01):** (1) **Other assets**, up to 10, each with a name the user picks, its value today, a
+  fixed yearly return and an optional monthly addition (flat, no step-up). Before FI they grow at their own rate and
+  are sold for one-off costs in proportion with equity, debt and gold; at FI they join the one portfolio. "Returns −2%"
+  lowers their rates too; the stress test keeps them fixed. They're in the share link (`o0…o9`) and the saved plan.
+  (2) The **year-by-year table** is open by default and runs from today **until the money runs out**: past plan-until
+  while it lasts, up to age 110 (`plan().ledger`, `lastsTo`). Columns: age and calendar year, start, added, growth,
+  taken out, year end and year end in today's ₹; phones show age, taken out, year end and today's ₹.
+  (3) Other assets and one-off costs **collapse to one line** each (name and a short summary); a new one opens, one at
+  a time. (4) **"What if" rewritten for everyone,** following how retirement planners compare scenarios with a baseline
+  (ProjectionLab's Compare Mode, Empower's scenarios): "Your plan as it is" first, then each what-if in plain words
+  with the number behind it ("Prices rise faster: inflation of 8% instead of 7%"), grouped into "If things go worse"
+  and "If you change how fast your SIP grows". Two answers per row, "You could stop working at" and "If you stop at N,
+  money lasts", each with its change ("4 years later", "6 years less", "No change"). A step-up equal to the user's own
+  is left out.
+  (5) "Lean, regular or fat" is the first panel of the results (it sets the plan the rest shows), with each option's
+  monthly spending and "Free now" / "Not before N". The year table follows the app's table spacing (flush edges, the
+  same gap between equal columns, one line per row, a sticky header) and marks the phases with divider rows
+  ("Saving and investing", "Living off your money", "Past your plan", "Money runs out at N") instead of in-cell labels.
+  (6) Visual polish (unslop pass, design system v2 unchanged): the result card leads with one comparison, a bar of what
+  you'd have at the target age against the FIRE number, with the SIP needed, the first year's withdrawal and how long
+  the money lasts quieter below; rupee inputs show Indian grouping at rest (25,00,000); chart axes drop needless
+  decimals (₹21Cr) and the legend uses line swatches; "Lean, regular or fat" is a compact choice row.
 
 **Later (not in M27):**
 - tax on withdrawals (equity LTCG above ₹1.25 L, debt at slab, EPF/PPF tax-free; per-member exemptions when signed

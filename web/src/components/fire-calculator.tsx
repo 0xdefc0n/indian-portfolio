@@ -2,7 +2,7 @@
 // maths is in lib/fire.ts and runs here, in the browser: nothing typed is sent anywhere. Design system v2 (plan §13):
 // glass panels, the gold accent, existing gain/loss colours; no new colours or components.
 import { ChevronDownIcon, PlusIcon, Trash2Icon } from "lucide-react"
-import { useDeferredValue, useId, useMemo, useState } from "react"
+import { Fragment, useDeferredValue, useId, useMemo, useState } from "react"
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
 
 import { Panel } from "@/components/panel"
@@ -10,12 +10,11 @@ import { Button } from "@/components/ui/button"
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart"
 import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
-  type Band, BUCKETS, type Bucket, EDUCATION_INFLATION, type FireInputs, type FirePlan, MAX_GOALS, type Scenario,
-  stressTest, SWR_BANDS,
+  type Band, BUCKETS, type Bucket, EDUCATION_INFLATION, type FireInputs, type FirePlan, investedToday, LEDGER_MAX_AGE, MAX_GOALS,
+  MAX_OTHERS, type OtherAsset, type Scenario, stressTest, SWR_BANDS,
 } from "@/lib/fire"
-import { inr, inrShort } from "@/lib/format"
+import { inr, inrShort, signed } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const pct1 = (v: number) => `${(Math.round(v * 1000) / 10).toLocaleString("en-IN")}%`
@@ -23,7 +22,12 @@ const pct1 = (v: number) => `${(Math.round(v * 1000) / 10).toLocaleString("en-IN
 // ─── Inputs ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 type Kind = "inr" | "pct" | "age"
-const shown = (v: number, kind: Kind) => (kind === "pct" ? String(Math.round(v * 10_000) / 100) : String(Math.round(v)))
+/** For editing: 7 for 0.07, plain digits for rupees. */
+const editable = (v: number, kind: Kind) => (kind === "pct" ? String(Math.round(v * 10_000) / 100) : String(Math.round(v)))
+/** At rest: rupees grouped the Indian way (25,00,000) so lakhs and crores read at a glance. */
+const shown = (v: number, kind: Kind) => (kind === "inr" ? Math.round(v).toLocaleString("en-IN") : editable(v, kind))
+/** Chart axes: no decimals that aren't needed (₹21Cr, ₹7.5Cr, ₹50L). */
+const axisInr = (v: number) => (v >= 1e7 ? `₹${Number((v / 1e7).toFixed(1))}Cr` : v >= 1e5 ? `₹${Number((v / 1e5).toFixed(0))}L` : inrShort(v))
 
 /** A number field that lets you type freely and keeps the last good value. Percent fields show 7 for 0.07. */
 function Field({ label, value, onChange, kind, why, min, max, source }: {
@@ -59,7 +63,7 @@ function Field({ label, value, onChange, kind, why, min, max, source }: {
           inputMode="decimal"
           value={text}
           onChange={(e) => commit(e.target.value)}
-          onFocus={() => setTyping(shown(value, kind))}
+          onFocus={() => setTyping(editable(value, kind))}
           onBlur={() => setTyping(null)}
           aria-describedby={why ? `${id}-why` : undefined}
           className={cn("h-11 rounded-xl font-mono tabular-nums", kind === "inr" && "pl-7", kind === "pct" && "pr-8")}
@@ -73,6 +77,58 @@ function Field({ label, value, onChange, kind, why, min, max, source }: {
           {source ?? why}
         </p>
       )}
+    </div>
+  )
+}
+
+/**
+ * One entry in a list the user builds (another asset, a one-off cost): a single line when closed, the fields when
+ * open. Only one is open at a time, so a long list stays short.
+ */
+function ItemCard({ id, open, onToggle, name, onName, placeholder, label, summary, onRemove, children }: {
+  id: string
+  open: boolean
+  onToggle: () => void
+  name: string
+  onName: (v: string) => void
+  placeholder: string
+  /** For screen readers: "Asset name", "Cost name". */
+  label: string
+  summary: string
+  onRemove: () => void
+  children: React.ReactNode
+}) {
+  const shownName = name.trim() || placeholder
+  const remove = (
+    <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 rounded-xl" aria-label={`Remove ${shownName}`} onClick={onRemove}>
+      <Trash2Icon className="size-4" />
+    </Button>
+  )
+  if (!open) {
+    return (
+      <div className="flex items-center gap-1 rounded-2xl pl-3 ring-1 ring-border">
+        <button type="button" onClick={onToggle} aria-expanded={false} aria-controls={id} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-ring">
+          <span className="min-w-0 flex-1">
+            <span className={cn("block truncate text-sm font-medium", !name.trim() && "text-muted-foreground")}>{shownName}</span>
+            <span className="block truncate font-mono text-xs text-muted-foreground tabular-nums">{summary}</span>
+          </span>
+          <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+        {remove}
+      </div>
+    )
+  }
+  return (
+    <div id={id} className="rounded-2xl p-3 ring-1 ring-border">
+      <div className="mb-3 flex items-center gap-1">
+        <label className="sr-only" htmlFor={`${id}-name`}>{label}</label>
+        <Input id={`${id}-name`} value={name} maxLength={40} placeholder={placeholder} onChange={(e) => onName(e.target.value)} className="mr-1 h-11 flex-1 rounded-xl" />
+        <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 rounded-xl" aria-label="Done" aria-expanded onClick={onToggle}>
+          <ChevronDownIcon className="size-4 rotate-180" />
+        </Button>
+        {remove}
+      </div>
+      {children}
     </div>
   )
 }
@@ -106,6 +162,9 @@ export function FireInputsPanel({ value, onChange, split = false, source, onOver
   onOverride?: (field: "invested" | "sip" | "epfMonthly") => void
 }) {
   const [more, setMore] = useState(false)
+  // Which asset / cost is open; a new one opens, the rest stay as one line each.
+  const [openOther, setOpenOther] = useState<number | null>(null)
+  const [openGoal, setOpenGoal] = useState<number | null>(null)
   const set = <K extends keyof FireInputs>(k: K, v: FireInputs[K]) => onChange({ ...value, [k]: v })
   const total = BUCKETS.reduce((s, k) => s + value.invested[k], 0)
   // A corpus split by kind (signed in, or a shared link) can't be edited as one number without losing the split.
@@ -117,6 +176,8 @@ export function FireInputsPanel({ value, onChange, split = false, source, onOver
   }
   const setReturn = (k: Bucket, v: number) => set("returns", { ...value.returns, [k]: v })
   const goals = value.goals
+  const others = value.others
+  const setOther = (i: number, a: Partial<OtherAsset>) => set("others", others.map((x, j) => (j === i ? { ...x, ...a } : x)))
   const setGoal = (i: number, g: Partial<FireInputs["goals"][number]>) => set("goals", goals.map((x, j) => (j === i ? { ...x, ...g } : x)))
 
   return (
@@ -151,6 +212,52 @@ export function FireInputsPanel({ value, onChange, split = false, source, onOver
           </div>
         </fieldset>
       )}
+
+      {/* min-w-0: a fieldset is as wide as its content by default, and the one-line summaries don't wrap */}
+      <fieldset className="mt-5 min-w-0">
+        <legend className="mb-1 text-sm font-medium">Other assets</legend>
+        <p className="mb-3 text-xs text-muted-foreground">NPS, an RD, bonds, crypto, anything else. Name it and set the return you expect.</p>
+        <div className="space-y-2">
+          {others.map((a, i) => (
+            <ItemCard
+              key={i}
+              id={`other-${i}`}
+              open={openOther === i}
+              onToggle={() => setOpenOther(openOther === i ? null : i)}
+              name={a.name}
+              onName={(v) => setOther(i, { name: v })}
+              placeholder="Name, e.g. NPS"
+              label="Asset name"
+              summary={[inrShort(a.amount), `${pct1(a.rate)}/yr`, a.monthly ? `+${inrShort(a.monthly)}/mo` : null].filter(Boolean).join(" · ")}
+              onRemove={() => {
+                set("others", others.filter((_, j) => j !== i))
+                setOpenOther(null)
+              }}
+            >
+              <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+                <div className="col-span-2">
+                  <Field label="Worth today" kind="inr" value={a.amount} min={0} onChange={(v) => setOther(i, { amount: v })} />
+                </div>
+                <Field label="Return a year" kind="pct" value={a.rate} min={-0.5} max={0.5} onChange={(v) => setOther(i, { rate: v })} />
+                <Field label="Added each month" kind="inr" value={a.monthly} min={0} onChange={(v) => setOther(i, { monthly: v })} />
+              </div>
+            </ItemCard>
+          ))}
+          {others.length < MAX_OTHERS && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 rounded-xl"
+              onClick={() => {
+                set("others", [...others, { name: "", amount: 0, rate: 0.08, monthly: 0 }])
+                setOpenOther(others.length)
+              }}
+            >
+              <PlusIcon className="size-4" /> Add an asset
+            </Button>
+          )}
+        </div>
+      </fieldset>
 
       <button
         type="button"
@@ -207,32 +314,44 @@ export function FireInputsPanel({ value, onChange, split = false, source, onOver
             )}
           </fieldset>
 
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="mb-1 text-sm font-medium">Big one-off costs</legend>
             <p className="mb-3 text-xs text-muted-foreground">A child's education, a wedding, a home. Before you're free they come out of your savings; after, out of the FIRE number.</p>
-            <div className="space-y-4">
+            <div className="space-y-2">
               {goals.map((g, i) => (
-                <div key={i} className="rounded-2xl p-3 ring-1 ring-border">
-                  <div className="mb-3 flex items-center gap-2">
-                    <label className="sr-only" htmlFor={`goal-${i}`}>Goal name</label>
-                    <Input id={`goal-${i}`} value={g.name} maxLength={40} onChange={(e) => setGoal(i, { name: e.target.value })} className="h-11 flex-1 rounded-xl" />
-                    <Button type="button" variant="ghost" size="icon" className="size-11 rounded-xl" aria-label={`Remove ${g.name}`} onClick={() => set("goals", goals.filter((_, j) => j !== i))}>
-                      <Trash2Icon className="size-4" />
-                    </Button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-x-3">
+                <ItemCard
+                  key={i}
+                  id={`goal-${i}`}
+                  open={openGoal === i}
+                  onToggle={() => setOpenGoal(openGoal === i ? null : i)}
+                  name={g.name}
+                  onName={(v) => setGoal(i, { name: v })}
+                  placeholder="Name, e.g. a wedding"
+                  label="Cost name"
+                  summary={`${inrShort(g.amount)} at age ${g.age} · +${pct1(g.inflation)}/yr`}
+                  onRemove={() => {
+                    set("goals", goals.filter((_, j) => j !== i))
+                    setOpenGoal(null)
+                  }}
+                >
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+                    <div className="col-span-2">
+                      <Field label="Cost today" kind="inr" value={g.amount} min={0} onChange={(v) => setGoal(i, { amount: v })} />
+                    </div>
                     <Field label="At your age" kind="age" value={g.age} min={value.age} max={value.untilAge - 1} onChange={(v) => setGoal(i, { age: Math.round(v) })} />
-                    <Field label="Cost today" kind="inr" value={g.amount} min={0} onChange={(v) => setGoal(i, { amount: v })} />
                     <Field label="Its inflation" kind="pct" value={g.inflation} min={0} max={0.3} onChange={(v) => setGoal(i, { inflation: v })} />
                   </div>
-                </div>
+                </ItemCard>
               ))}
               {goals.length < MAX_GOALS && (
                 <Button
                   type="button"
                   variant="outline"
                   className="h-11 rounded-xl"
-                  onClick={() => set("goals", [...goals, { name: "Child's education", age: Math.min(value.age + 10, value.untilAge - 1), amount: 20_00_000, inflation: EDUCATION_INFLATION }])}
+                  onClick={() => {
+                    set("goals", [...goals, { name: "Child's education", age: Math.min(value.age + 10, value.untilAge - 1), amount: 20_00_000, inflation: EDUCATION_INFLATION }])
+                    setOpenGoal(goals.length)
+                  }}
                 >
                   <PlusIcon className="size-4" /> Add a cost
                 </Button>
@@ -255,27 +374,26 @@ export function FireInputsPanel({ value, onChange, split = false, source, onOver
 // ─── Results ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const BAND: Record<Band, { label: string; cls: string }> = {
-  ok: { label: "likely enough", cls: "text-gain" },
-  grey: { label: "a grey area", cls: "text-primary" },
-  high: { label: "likely not enough", cls: "text-loss" },
+  ok: { label: "Likely enough", cls: "text-gain" },
+  grey: { label: "A grey area", cls: "text-primary" },
+  high: { label: "Likely not enough", cls: "text-loss" },
 }
 
-function Stat({ label, value, detail, className }: { label: string; value: React.ReactNode; detail?: React.ReactNode; className?: string }) {
+function Stat({ label, value, detail }: { label: string; value: React.ReactNode; detail?: React.ReactNode }) {
   return (
-    <div className={cn("min-w-0", className)}>
-      <div className="eyebrow">{label}</div>
-      <div className="mt-1 font-mono text-xl font-semibold tracking-tight tabular-nums">{value}</div>
+    <div className="min-w-0">
+      <div className="text-[13px] text-muted-foreground">{label}</div>
+      <div className="mt-1 font-mono text-lg font-semibold tracking-tight tabular-nums">{value}</div>
       {detail && <div className="mt-0.5 text-xs leading-snug text-muted-foreground">{detail}</div>}
     </div>
   )
 }
 
-const ageText = (a: number | null, until: number) => (a === null ? `not before ${until}` : String(a))
-
-/** The headline and the key numbers. */
+/** The headline, then the one comparison that decides it: what you'd have at the target age against what you need. */
 export function FireHeadline({ p }: { p: FirePlan }) {
   const x = p.inputs
   const short = p.gap > 0
+  const covered = p.fireNumber > 0 ? Math.min(1, p.projected / p.fireNumber) : 1
   return (
     <section className="glass-hero rounded-[28px] p-5 sm:p-7" aria-live="polite">
       <div className="eyebrow">At your current pace</div>
@@ -291,32 +409,55 @@ export function FireHeadline({ p }: { p: FirePlan }) {
           </>
         )}
       </p>
-      <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
-        <Stat label={`FIRE number at ${x.fiAge}`} value={inrShort(p.fireNumber)} detail={`${inrShort(p.fireNumberToday)} in today's money · ${p.multiple.toFixed(0)}× a year's spending`} />
-        <Stat
-          label={`You'd have at ${x.fiAge}`}
-          value={inrShort(p.projected)}
-          detail={<span className={short ? "text-loss" : "text-gain"}>{short ? `${inrShort(p.gap)} short` : `${inrShort(-p.gap)} to spare`}</span>}
-        />
+
+      <div className="mt-6">
+        <div className="flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-[13px] text-muted-foreground">You'd have at {x.fiAge}</div>
+            <div className="mt-1 font-mono text-2xl font-semibold tracking-tight tabular-nums">{inrShort(p.projected)}</div>
+          </div>
+          <div className="min-w-0 text-right">
+            <div className="text-[13px] text-muted-foreground">You need at {x.fiAge}</div>
+            <div className="mt-1 font-mono text-2xl font-semibold tracking-tight text-muted-foreground tabular-nums">{inrShort(p.fireNumber)}</div>
+          </div>
+        </div>
+        <div
+          className="mt-3 h-2.5 overflow-hidden rounded-full bg-foreground/10"
+          role="img"
+          aria-label={`${Math.round(covered * 100)}% of the FIRE number at ${x.fiAge}`}
+        >
+          <div className="h-full rounded-full bg-primary" style={{ width: `${covered * 100}%` }} />
+        </div>
+        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+          <span className={short ? "text-loss" : "text-gain"}>
+            {short ? `${inrShort(p.gap)} short · ${Math.round(covered * 100)}% of the way` : `${inrShort(-p.gap)} to spare`}
+          </span>
+          <span className="text-muted-foreground">
+            {inrShort(p.fireNumberToday)} in today's money · {p.multiple.toFixed(0)}× a year's spending
+          </span>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Today you're <span className="font-mono text-foreground tabular-nums">{pct1(Math.min(p.progress, 9.99))}</span> of the way, in today's money.
+        </p>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t pt-5 sm:grid-cols-3">
         <Stat
           label={`SIP to be free at ${x.fiAge}`}
           value={p.requiredSip === null ? "—" : p.requiredSip === 0 ? "None needed" : `${inr(p.requiredSip)}/mo`}
-          detail={p.requiredSip ? `rising ${pct1(x.stepUp)} a year · ${p.requiredSipFlat === null ? "—" : inr(p.requiredSipFlat)} without the step-up` : undefined}
+          detail={p.requiredSip ? `Rising ${pct1(x.stepUp)} a year · ${p.requiredSipFlat === null ? "—" : `${inr(p.requiredSipFlat)}/mo`} without the step-up` : undefined}
         />
         <Stat
           label="First year's withdrawal"
           value={pct1(p.withdrawalRate)}
           detail={<span className={BAND[p.band].cls}>{BAND[p.band].label} (under {pct1(SWR_BANDS.ok)} is the target)</span>}
         />
-        <Stat label={`Retiring at ${x.fiAge}, money lasts`} value={p.runsOutAt === null ? `past ${x.untilAge}` : `to ${p.runsOutAt}`} detail={p.runsOutAt === null ? undefined : <span className="text-loss">{x.untilAge - p.runsOutAt} years short</span>} />
         <Stat
-          label="Progress today"
-          value={pct1(Math.min(p.progress, 9.99))}
-          detail={
-            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-              <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, p.progress * 100)}%` }} />
-            </span>
-          }
+          label={`If you stop at ${x.fiAge}, money lasts`}
+          value={p.runsOutAt === null ? `Beyond ${x.untilAge}` : `Until ${p.runsOutAt}`}
+          detail={p.runsOutAt === null
+            ? (p.lastsTo === null ? `Still there at ${LEDGER_MAX_AGE}` : `Runs out at ${p.lastsTo}`)
+            : <span className="text-loss">{x.untilAge - p.runsOutAt} years short of {x.untilAge}</span>}
         />
       </div>
       {p.unpaidGoals > 0 && (
@@ -327,11 +468,17 @@ export function FireHeadline({ p }: { p: FirePlan }) {
 }
 
 export function LifestylePanel({ p, onPick }: { p: FirePlan; onPick: (factor: number) => void }) {
+  const x = p.inputs
+  const freeAt = (a: number | null) => (a === null ? `Not before ${x.untilAge}` : a === x.age ? "Free now" : `Free at ${a}`)
   return (
-    <Panel title="Lean, regular or fat" aside="The same plan at 70%, 100% and 150% of your spending">
+    <section className="glass rounded-[24px] p-4 sm:p-5" aria-labelledby="fire-lifestyle">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <h2 id="fire-lifestyle" className="text-sm font-medium">Lean, regular or fat</h2>
+        <span className="text-xs text-muted-foreground">Spend less or more than today. Tap one to plan with it.</span>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {p.lifestyles.map((l) => {
-          const on = l.factor === p.inputs.lifestyle
+          const on = l.factor === x.lifestyle
           return (
             <button
               key={l.id}
@@ -339,18 +486,19 @@ export function LifestylePanel({ p, onPick }: { p: FirePlan; onPick: (factor: nu
               onClick={() => onPick(l.factor)}
               aria-pressed={on}
               className={cn(
-                "lift min-h-11 rounded-2xl p-3 text-left ring-1 ring-border focus-visible:outline-2 focus-visible:outline-ring",
+                "lift min-h-11 min-w-0 rounded-2xl p-2.5 text-left ring-1 ring-border focus-visible:outline-2 focus-visible:outline-ring sm:p-3",
                 on && "ring-primary",
               )}
             >
               <div className={cn("text-sm font-medium", on && "text-primary")}>{l.label}</div>
-              <div className="mt-1 font-mono text-base font-semibold tabular-nums">{inrShort(l.fireNumber)}</div>
-              <div className="text-xs text-muted-foreground">free at {ageText(l.fiAge, p.inputs.untilAge)}</div>
+              <div className="font-mono text-xs text-muted-foreground tabular-nums">{inrShort(x.expenses * l.factor)}/mo</div>
+              <div className="mt-2 font-mono text-sm font-semibold tabular-nums sm:text-base">{inrShort(l.fireNumber)}</div>
+              <div className="text-xs text-muted-foreground">{freeAt(l.fiAge)}</div>
             </button>
           )
         })}
       </div>
-    </Panel>
+    </section>
   )
 }
 
@@ -362,12 +510,20 @@ const chartConfig = {
 export function CorpusChart({ p }: { p: FirePlan }) {
   const needed = new Map(p.needed.map((n) => [n.age, n.value]))
   const data = p.rows.map((r) => ({ age: r.age + 1, balance: Math.round(r.balance), needed: needed.has(r.age + 1) ? Math.round(needed.get(r.age + 1)!) : null }))
-  data.unshift({ age: p.inputs.age, balance: Math.round(BUCKETS.reduce((s, k) => s + p.inputs.invested[k], 0)), needed: null })
+  data.unshift({ age: p.inputs.age, balance: Math.round(investedToday(p.inputs)), needed: null })
   // the corpus needed at FI age itself
   const atFi = data.find((d) => d.age === p.inputs.fiAge)
   if (atFi) atFi.needed = Math.round(p.fireNumber)
   return (
-    <Panel title="Your money over the years" aside={<span><span className="text-primary">━</span> projected · <span>┅</span> needed after {p.inputs.fiAge}</span>}>
+    <Panel
+      title="Your money over the years"
+      aside={
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded-full bg-primary" />Your money</span>
+          <span className="flex items-center gap-1.5"><span className="w-3 border-t border-dashed border-muted-foreground" />Needed after {p.inputs.fiAge}</span>
+        </span>
+      }
+    >
       <ChartContainer config={chartConfig} className="aspect-auto h-[260px] w-full">
         <ComposedChart data={data} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
           <defs>
@@ -378,7 +534,7 @@ export function CorpusChart({ p }: { p: FirePlan }) {
           </defs>
           <CartesianGrid vertical={false} strokeDasharray="2 4" />
           <XAxis dataKey="age" tickLine={false} axisLine={false} tickMargin={10} minTickGap={24} />
-          <YAxis width={60} tickLine={false} axisLine={false} tickMargin={6} tickFormatter={(v: number) => inrShort(v)} tickCount={4} />
+          <YAxis width={60} tickLine={false} axisLine={false} tickMargin={6} tickFormatter={axisInr} tickCount={4} />
           <ReferenceLine x={p.inputs.fiAge} stroke="var(--border)" strokeDasharray="3 3" />
           <ChartTooltip
             content={({ active, payload }) => {
@@ -402,61 +558,184 @@ export function CorpusChart({ p }: { p: FirePlan }) {
   )
 }
 
-export function ScenarioPanel({ list, p }: { list: Scenario[]; p: FirePlan }) {
+const years = (n: number) => `${n} ${n === 1 ? "year" : "years"}`
+
+/** Each what-if in plain words: what happens, and the number behind it. */
+function scenarioText(s: Scenario, x: FireInputs): { title: string; detail: string } {
+  if (s.id === "inflation") return { title: "Prices rise faster", detail: `Inflation of ${pct1(x.inflation + 0.01)} a year instead of ${pct1(x.inflation)}.` }
+  if (s.id === "returns") return { title: "Your investments earn less", detail: "Every return 2% a year lower than you set, before and after you stop." }
+  if (s.id === "bad-year") return { title: "Markets crash just as you stop", detail: "Your money falls 25% in your first year after you stop, then grows normally again." }
+  const rate = Number(s.id.replace("step-", "")) / 100
+  if (rate === 0) return { title: "You stop raising your SIP", detail: `It stays at ${inr(x.sip)} a month instead of rising ${pct1(x.stepUp)} a year.` }
+  return rate > x.stepUp
+    ? { title: "You raise your SIP faster", detail: `By ${pct1(rate)} a year instead of ${pct1(x.stepUp)}.` }
+    : { title: "You raise your SIP more slowly", detail: `By ${pct1(rate)} a year instead of ${pct1(x.stepUp)}.` }
+}
+
+type Change = { text: string; tone: "gain" | "loss" | "same" }
+const TONE = { gain: "text-gain", loss: "text-loss", same: "text-muted-foreground" } as const
+
+/** "When you could stop": an earlier age is better. null = not before plan-until. */
+function stopChange(s: number | null, base: number | null): Change {
+  if (s === base) return { text: "No change", tone: "same" }
+  if (base === null) return { text: "Now within reach", tone: "gain" }
+  if (s === null) return { text: "Out of reach", tone: "loss" }
+  return s > base ? { text: `${years(s - base)} later`, tone: "loss" } : { text: `${years(base - s)} sooner`, tone: "gain" }
+}
+
+/** "Money lasts until": a later age is better. null = lasts past plan-until. */
+function lastChange(s: number | null, base: number | null, until: number): Change {
+  const d = (s ?? until) - (base ?? until)
+  if (d === 0) return { text: "No change", tone: "same" }
+  return d < 0 ? { text: `${years(-d)} less`, tone: "loss" } : { text: `${years(d)} more`, tone: "gain" }
+}
+
+function Outcome({ label, value, change }: { label: string; value: string; change?: Change }) {
   return (
-    <Panel title="What if" aside="Free at · money lasts, retiring at your target">
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {list.map((s) => {
-          const later = (s.fiAge ?? 999) > (p.fiAge ?? 999)
-          return (
-            <li key={s.id} className="flex min-h-11 items-center justify-between gap-3 rounded-2xl px-3 py-2.5 ring-1 ring-border">
-              <span className="text-sm">{s.label}</span>
-              <span className="text-right font-mono text-sm tabular-nums">
-                <span className={later ? "text-loss" : (s.fiAge ?? 999) < (p.fiAge ?? 999) ? "text-gain" : undefined}>{ageText(s.fiAge, p.inputs.untilAge)}</span>
-                <span className="text-muted-foreground"> · </span>
-                <span className={s.runsOutAt === null ? undefined : "text-loss"}>{s.runsOutAt === null ? `past ${p.inputs.untilAge}` : `to ${s.runsOutAt}`}</span>
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+    <div className="min-w-0">
+      <div className="text-xs text-muted-foreground sm:hidden">{label}</div>
+      <div className="font-mono text-sm font-medium tabular-nums">{value}</div>
+      {change && <div className={cn("text-xs", TONE[change.tone])}>{change.text}</div>}
+    </div>
+  )
+}
+
+/**
+ * The what-ifs, each set against the plan as it is (the way retirement planners compare scenarios with a baseline):
+ * what happens in plain words, then the two answers that matter and how much they move.
+ */
+export function ScenarioPanel({ list, p }: { list: Scenario[]; p: FirePlan }) {
+  const x = p.inputs
+  const stopLabel = "You could stop working at"
+  const lastLabel = `If you stop at ${x.fiAge}, money lasts`
+  const stopAt = (a: number | null) => (a === null ? `Not before ${x.untilAge}` : a === x.age ? "Now" : `Age ${a}`)
+  const lastsTo = (a: number | null) => (a === null ? `Beyond ${x.untilAge}` : `Until ${a}`)
+  const groups = [
+    { title: "If things go worse than you planned", items: list.filter((s) => !s.id.startsWith("step-")) },
+    { title: "If you change how fast your SIP grows", items: list.filter((s) => s.id.startsWith("step-")) },
+  ].filter((g) => g.items.length > 0)
+  const grid = "grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center"
+  return (
+    <Panel title="What if">
+      <p className="text-sm text-muted-foreground">Your plan assumes everything goes as you've set it. Here's how it changes if something doesn't.</p>
+      <div className={cn(grid, "mt-4 hidden px-3 text-xs text-muted-foreground sm:grid")} aria-hidden>
+        <span />
+        <span>{stopLabel}</span>
+        <span>{lastLabel}</span>
+      </div>
+      <div className={cn(grid, "mt-2 rounded-2xl bg-surface-2 px-3 py-3")}>
+        <div className="col-span-2 sm:col-span-1">
+          <div className="text-sm font-medium">Your plan as it is</div>
+        </div>
+        <Outcome label={stopLabel} value={stopAt(p.fiAge)} />
+        <Outcome label={lastLabel} value={lastsTo(p.runsOutAt)} />
+      </div>
+      {groups.map((g) => (
+        <section key={g.title} className="mt-5">
+          <h3 className="mb-2 text-sm font-medium">{g.title}</h3>
+          <ul className="space-y-2">
+            {g.items.map((s) => {
+              const t = scenarioText(s, x)
+              return (
+                <li key={s.id} className={cn(grid, "rounded-2xl px-3 py-3 ring-1 ring-border")}>
+                  <div className="col-span-2 min-w-0 sm:col-span-1">
+                    <div className="text-sm font-medium">{t.title}</div>
+                    <div className="text-xs leading-snug text-muted-foreground">{t.detail}</div>
+                  </div>
+                  <Outcome label={stopLabel} value={stopAt(s.fiAge)} change={stopChange(s.fiAge, p.fiAge)} />
+                  <Outcome label={lastLabel} value={lastsTo(s.runsOutAt)} change={lastChange(s.runsOutAt, p.runsOutAt, x.untilAge)} />
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
     </Panel>
   )
 }
 
+/** Every year from now until the money runs out (past plan-until while it lasts). */
 export function YearTable({ p }: { p: FirePlan }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
+  const x = p.inputs
+  const ranOut = p.lastsTo !== null
+  const last = p.ledger.at(-1)
+  const today = (v: number, age: number) => v / (1 + x.inflation) ** (age + 1 - x.age)
+  const summary = p.lastsTo === null
+    ? <>Lasts past {LEDGER_MAX_AGE}</>
+    : p.lastsTo < x.untilAge
+      ? <span className="text-loss">Runs out at {p.lastsTo}, {x.untilAge - p.lastsTo} years before {x.untilAge}</span>
+      : <>Lasts until {p.lastsTo}</>
+  // Same spacing as the app's other tables: flush left and right, the same gap between every column.
+  const th = "h-10 px-3 text-right text-xs font-medium text-muted-foreground"
+  const td = "px-3 py-2.5 text-right"
+  // Phones show 4 columns, wider screens 8: a cell spanning more columns than there are adds empty ones.
+  const divider = (label: React.ReactNode, cls?: string) => {
+    const c = cn("pt-4 pb-2 pl-0 font-sans text-xs font-medium text-muted-foreground", cls)
+    return (
+      <tr className="border-b">
+        <td colSpan={4} className={cn(c, "sm:hidden")}>{label}</td>
+        <td colSpan={8} className={cn(c, "hidden sm:table-cell")}>{label}</td>
+      </tr>
+    )
+  }
   return (
     <section className="glass rounded-[24px] p-5 sm:p-6">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between text-left">
-        <h2 className="text-base font-semibold tracking-tight">Year by year</h2>
-        <ChevronDownIcon className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between gap-3 text-left">
+        <span className="min-w-0">
+          <h2 className="text-base font-semibold tracking-tight">Year by year</h2>
+          <span className="block text-xs text-muted-foreground">{summary}, retiring at {x.fiAge}</span>
+        </span>
+        <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground transition-transform data-[open=true]:rotate-180" data-open={open} />
       </button>
       {open && (
-        <div className="mt-3 max-h-[480px] overflow-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Age</TableHead>
-                <TableHead className="text-right">Paid in</TableHead>
-                <TableHead className="text-right">One-off</TableHead>
-                <TableHead className="text-right">Taken out</TableHead>
-                <TableHead className="text-right">Year end</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="font-mono tabular-nums">
-              {p.rows.map((r) => (
-                <TableRow key={r.age} className={r.age === p.inputs.fiAge ? "bg-surface-2" : undefined}>
-                  <TableCell>{r.age}</TableCell>
-                  <TableCell className="text-right">{r.paidIn ? inrShort(r.paidIn) : "—"}</TableCell>
-                  <TableCell className="text-right">{r.goal ? inrShort(r.goal) : "—"}</TableCell>
-                  <TableCell className={cn("text-right", r.unpaid > 0.5 && "text-loss")}>{r.withdrawal ? inrShort(r.withdrawal) : "—"}</TableCell>
-                  <TableCell className="text-right">{inrShort(r.balance)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <>
+          <div className="mt-3 max-h-[520px] overflow-auto">
+            <table className="w-full table-fixed text-sm">
+              <thead className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
+                <tr>
+                  <th className={cn(th, "w-12 pl-0 text-left")}>Age</th>
+                  <th className={cn(th, "hidden w-16 text-left sm:table-cell")}>Year</th>
+                  <th className={cn(th, "hidden sm:table-cell")}>Start</th>
+                  <th className={cn(th, "hidden sm:table-cell")}>Added</th>
+                  <th className={cn(th, "hidden sm:table-cell")}>Growth</th>
+                  <th className={th}>Taken out</th>
+                  <th className={th}>Year end</th>
+                  <th className={cn(th, "pr-0")}>Today's ₹</th>
+                </tr>
+              </thead>
+              <tbody className="font-mono tabular-nums">
+                {p.ledger.map((r) => {
+                  const out = r.phase === "fi" ? r.withdrawal : r.goal - r.unpaid
+                  const isLast = ranOut && r === last
+                  return (
+                    <Fragment key={r.age}>
+                      {r.age === x.age && r.phase === "build" && divider(`Saving and investing, until ${x.fiAge}`)}
+                      {r.age === x.fiAge && divider(<span className="text-primary">Living off your money, from {x.fiAge}</span>)}
+                      {r.age === x.untilAge && divider(`Past your plan (until ${x.untilAge})`)}
+                      <tr className={cn("border-b", r.age >= x.untilAge && !isLast && "text-muted-foreground")}>
+                        <td className="py-2.5 pr-3 pl-0">{r.age}</td>
+                        <td className="hidden px-3 py-2.5 text-muted-foreground sm:table-cell">{p.year + (r.age - x.age)}</td>
+                        <td className={cn(td, "hidden sm:table-cell")}>{inrShort(r.start)}</td>
+                        <td className={cn(td, "hidden sm:table-cell")}>{r.paidIn ? inrShort(r.paidIn) : "—"}</td>
+                        <td className={cn(td, "hidden sm:table-cell", r.growth < -0.5 && "text-loss")}>{Math.abs(r.growth) >= 0.5 ? signed(r.growth, inrShort) : "—"}</td>
+                        <td className={cn(td, r.unpaid > 0.5 && "text-loss")}>{out >= 0.5 ? inrShort(out) : "—"}</td>
+                        <td className={cn(td, isLast && "text-loss")}>{inrShort(r.balance)}</td>
+                        <td className={cn(td, "pr-0 text-muted-foreground")}>{inrShort(today(r.balance, r.age))}</td>
+                      </tr>
+                    </Fragment>
+                  )
+                })}
+                {ranOut && divider(`Money runs out at ${p.lastsTo}`, "border-0 text-loss")}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs leading-snug text-muted-foreground">
+            <span className="hidden sm:inline">Added: SIP, EPF and your other assets' monthly additions. Growth: what the year's returns added. </span>Taken out: one-off costs while saving, then each year's spending.
+            Today's ₹: the year-end amount with {pct1(x.inflation)} inflation taken off.
+            {ranOut && " Red means that year's spending couldn't be paid in full."}
+          </p>
+        </>
       )}
     </section>
   )
@@ -471,6 +750,7 @@ export function AssumptionsPanel({ x }: { x: FireInputs }) {
           <li>Prices rise {pct1(x.inflation)} a year, healthcare {pct1(x.healthInflation)}.</li>
           <li>SIPs go in at the start of each month and rise {pct1(x.stepUp)} a year. So does the EPF contribution.</li>
           <li>EPF and PPF can be withdrawn when you're free (five years of service, PPF matured).</li>
+          {x.others.length > 0 && <li>Your other assets earn the return you set every year, and their monthly additions stay the same.</li>}
           <li>The money has to last until you're {x.untilAge}.</li>
         </ul>
       </Panel>
@@ -503,14 +783,14 @@ export function StressPanel({ inputs }: { inputs: FireInputs }) {
         {r.paths.toLocaleString("en-IN")} made-up futures, the money lasts until {inputs.untilAge}.
       </p>
       <p className="mt-2 text-sm text-muted-foreground">
-        Each future draws a different return every year: equity swings about 18% a year around {pct1(inputs.returns.equity)}, debt about 2%. EPF, PPF and gold keep
-        their fixed rates. After {inputs.fiAge} it's {pct1(inputs.postEquity)} equity. Real markets don't follow a formula, so treat this as a feel for the risk, not a forecast.
+        Each future draws a different return every year: equity swings about 18% a year around {pct1(inputs.returns.equity)}, debt about 2%. EPF, PPF, gold and your
+        other assets keep their fixed rates. After {inputs.fiAge} it's {pct1(inputs.postEquity)} equity. Real markets don't follow a formula, so treat this as a feel for the risk, not a forecast.
       </p>
       <ChartContainer config={stressConfig} className="mt-4 aspect-auto h-[240px] w-full">
         <ComposedChart data={data} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
           <CartesianGrid vertical={false} strokeDasharray="2 4" />
           <XAxis dataKey="age" tickLine={false} axisLine={false} tickMargin={10} minTickGap={24} />
-          <YAxis width={60} tickLine={false} axisLine={false} tickMargin={6} tickFormatter={(v: number) => inrShort(v)} tickCount={4} />
+          <YAxis width={60} tickLine={false} axisLine={false} tickMargin={6} tickFormatter={axisInr} tickCount={4} />
           <ReferenceLine x={inputs.fiAge} stroke="var(--border)" strokeDasharray="3 3" />
           <ChartTooltip
             content={({ active, payload }) => {
@@ -556,11 +836,11 @@ export function FireResults({ p, list, view, onView, onLifestyle, footer }: {
       />
       {view === "plan" ? (
         <>
+          <LifestylePanel p={p} onPick={onLifestyle} />
           <FireHeadline p={p} />
           {footer}
           <CorpusChart p={p} />
           <ScenarioPanel list={list} p={p} />
-          <LifestylePanel p={p} onPick={onLifestyle} />
           <YearTable p={p} />
         </>
       ) : (

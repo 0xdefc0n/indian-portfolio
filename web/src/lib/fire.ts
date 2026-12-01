@@ -24,6 +24,17 @@ export type Goal = {
   inflation: number
 }
 
+/** Anything the five kinds don't cover (NPS, an RD, a bond, crypto…): the user names it and sets its return. */
+export type OtherAsset = {
+  name: string
+  /** Worth today, ₹. */
+  amount: number
+  /** A year, fixed: it doesn't follow the stress test's random returns. */
+  rate: number
+  /** Added at the start of each month, ₹. Stays the same (no step-up). */
+  monthly: number
+}
+
 export type Method = "pv" | "swr"
 
 export type FireInputs = {
@@ -33,6 +44,8 @@ export type FireInputs = {
   /** Monthly household spending, today's ₹. */
   expenses: number
   invested: Buckets
+  /** Assets the user adds by name, each at its own return. They join the one portfolio at FI like the rest. */
+  others: OtherAsset[]
   /** Monthly SIP, ₹. */
   sip: number
   stepUp: number
@@ -66,6 +79,7 @@ export const DEFAULTS: FireInputs = {
   untilAge: 90,
   expenses: 75_000,
   invested: { equity: 25_00_000, debt: 0, epf: 0, ppf: 0, gold: 0 },
+  others: [],
   sip: 40_000,
   stepUp: 0.1,
   epfMonthly: 0,
@@ -83,10 +97,16 @@ export const DEFAULTS: FireInputs = {
 
 export const EDUCATION_INFLATION = 0.1
 export const MAX_GOALS = 10
+export const MAX_OTHERS = 10
+/** The year-by-year table runs on past plan-until while the money lasts, up to this age. */
+export const LEDGER_MAX_AGE = 110
 /** freefincal's bands for the initial withdrawal rate. */
 export const SWR_BANDS = { ok: 0.035, grey: 0.045 } as const
 
 const sum = (b: Buckets) => b.equity + b.debt + b.epf + b.ppf + b.gold
+const total = (xs: readonly number[]) => xs.reduce((s, v) => s + v, 0)
+/** Everything invested today: the five kinds plus the user's other assets. */
+export const investedToday = (inp: FireInputs) => sum(inp.invested) + total(inp.others.map((a) => a.amount))
 const clamp = (v: unknown, lo: number, hi: number, dflt: number) => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt
@@ -115,10 +135,21 @@ export function sanitize(raw: Partial<FireInputs> | null | undefined): FireInput
       inflation: clamp(x.inflation, ...RATE, d.inflation),
     }]
   })
+  const others = (Array.isArray(r.others) ? r.others : []).slice(0, MAX_OTHERS).flatMap((a): OtherAsset[] => {
+    if (!a || typeof a !== "object") return []
+    const x = a as Record<string, unknown>
+    return [{
+      name: typeof x.name === "string" ? x.name.slice(0, 40) : "Other",
+      amount: clamp(x.amount, 0, AMOUNT_MAX, 0),
+      rate: clamp(x.rate, ...RATE, 0),
+      monthly: clamp(x.monthly, 0, AMOUNT_MAX, 0),
+    }]
+  })
   return {
     age, fiAge, untilAge,
     expenses: clamp(r.expenses, 0, AMOUNT_MAX, d.expenses),
     invested: r.invested === undefined ? { ...d.invested } : buckets(r.invested, { equity: 0, debt: 0, epf: 0, ppf: 0, gold: 0 }, 0, AMOUNT_MAX),
+    others,
     sip: clamp(r.sip, 0, AMOUNT_MAX, d.sip),
     stepUp: clamp(r.stepUp, 0, 0.5, d.stepUp),
     epfMonthly: clamp(r.epfMonthly, 0, AMOUNT_MAX, d.epfMonthly),
@@ -159,8 +190,12 @@ export function sipYearFactor(r: number): number {
 export type Year = {
   age: number
   phase: "build" | "fi"
-  /** SIP and EPF paid in during the year. */
+  /** At the year's start. */
+  start: number
+  /** SIP, EPF and other assets' monthly additions paid in during the year. */
   paidIn: number
+  /** What the year's returns added (negative in a bad year). */
+  growth: number
   goal: number
   /** After FI: spending + goals taken out at the start of the year. */
   withdrawal: number
@@ -179,9 +214,10 @@ type Opts = {
   postReturn?: (t: number) => number
 }
 
-/** The build phase: buckets after `years` years, and the rows. */
-export function accumulate(inp: FireInputs, years: number, o: Opts = {}): { buckets: Buckets; rows: Year[] } {
+/** The build phase: buckets and other assets after `years` years, and the rows. */
+export function accumulate(inp: FireInputs, years: number, o: Opts = {}): { buckets: Buckets; others: number[]; total: number; rows: Year[] } {
   const b = { ...inp.invested }
+  const oth = inp.others.map((a) => a.amount)
   const sip0 = o.sip ?? inp.sip
   const g = o.stepUp ?? inp.stepUp
   // New SIP money goes into equity and debt as they're split today (all equity when both are empty).
@@ -190,24 +226,38 @@ export function accumulate(inp: FireInputs, years: number, o: Opts = {}): { buck
   const rows: Year[] = []
   for (let t = 0; t < years; t++) {
     const r = o.buildReturns?.(t) ?? inp.returns
-    // A goal is paid at the start of its year from what can be sold: equity, debt and gold, in proportion.
+    const start = sum(b) + total(oth)
+    // A goal is paid at the start of its year from what can be sold: equity, debt, gold and the other assets, in
+    // proportion. EPF and PPF stay locked until FI.
     const goal = goalsIn(inp, t)
     let unpaid = 0
     if (goal > 0) {
-      const liquid = b.equity + b.debt + b.gold
+      const liquid = b.equity + b.debt + b.gold + total(oth)
       const take = Math.min(goal, liquid)
       unpaid = goal - take
-      if (liquid > 0) for (const k of ["equity", "debt", "gold"] as const) b[k] -= (take * b[k]) / liquid
+      if (liquid > 0) {
+        for (const k of ["equity", "debt", "gold"] as const) b[k] -= (take * b[k]) / liquid
+        for (let i = 0; i < oth.length; i++) oth[i]! -= (take * oth[i]!) / liquid
+      }
     }
     const sip = 12 * sip0 * (1 + g) ** t
     const epf = 12 * inp.epfMonthly * (1 + g) ** t
+    const added = total(inp.others.map((a) => 12 * a.monthly))
     for (const k of BUCKETS) b[k] *= 1 + r[k]
     b.equity += (sip / 12) * eqShare * sipYearFactor(r.equity)
     b.debt += (sip / 12) * (1 - eqShare) * sipYearFactor(r.debt)
     b.epf += (epf / 12) * sipYearFactor(r.epf)
-    rows.push({ age: inp.age + t, phase: "build", paidIn: sip + epf, goal, withdrawal: 0, unpaid, balance: sum(b) })
+    inp.others.forEach((a, i) => {
+      oth[i] = oth[i]! * (1 + a.rate) + a.monthly * sipYearFactor(a.rate)
+    })
+    const balance = sum(b) + total(oth)
+    const paidIn = sip + epf + added
+    rows.push({
+      age: inp.age + t, phase: "build", start, paidIn, growth: balance - (start - (goal - unpaid) + paidIn),
+      goal, withdrawal: 0, unpaid, balance,
+    })
   }
-  return { buckets: b, rows }
+  return { buckets: b, others: oth, total: sum(b) + total(oth), rows }
 }
 
 /** What's taken out in year t after FI: spending plus goals. */
@@ -229,8 +279,10 @@ export function drawdown(inp: FireInputs, corpus: number, fiAge = inp.fiAge, o: 
     // A rounding hair (the FIRE number repays itself exactly) isn't running out.
     if (bal + 1e-6 * Math.max(1, need) < need && runsOutAt === null) runsOutAt = inp.age + t
     const out = Math.min(need, bal)
-    bal = Math.max(0, bal - out) * (1 + (o.postReturn?.(t) ?? inp.postReturn))
-    rows.push({ age: inp.age + t, phase: "fi", paidIn: 0, goal, withdrawal: out, unpaid: need - out, balance: bal })
+    const start = bal
+    const left = Math.max(0, bal - out)
+    bal = left * (1 + (o.postReturn?.(t) ?? inp.postReturn))
+    rows.push({ age: inp.age + t, phase: "fi", start, paidIn: 0, growth: bal - left, goal, withdrawal: out, unpaid: need - out, balance: bal })
   }
   return { rows, runsOutAt }
 }
@@ -260,7 +312,7 @@ export function fireNumberWithShock(inp: FireInputs, shock: number, fiAge = inp.
   return w + ((F - w) * (1 + inp.postReturn)) / (1 - shock)
 }
 
-export const projected = (inp: FireInputs, fiAge = inp.fiAge, o: Opts = {}) => sum(accumulate(inp, fiAge - inp.age, o).buckets)
+export const projected = (inp: FireInputs, fiAge = inp.fiAge, o: Opts = {}) => accumulate(inp, fiAge - inp.age, o).total
 
 /** The earliest age at which the projected corpus covers the FIRE number for retiring then; null if never. */
 export function fiAgeAtPace(inp: FireInputs, o: Opts & { shock?: number } = {}): number | null {
@@ -320,6 +372,15 @@ export type FirePlan = {
   band: Band
   lifestyles: { id: string; label: string; factor: number; fireNumber: number; fireNumberToday: number; fiAge: number | null }[]
   rows: Year[]
+  /**
+   * The year-by-year table: from today until the money runs out, on past plan-until if it lasts, up to
+   * LEDGER_MAX_AGE. The last row is the year it runs out (when it does).
+   */
+  ledger: Year[]
+  /** The age the money runs out at, looking past plan-until; null: it lasts past LEDGER_MAX_AGE. */
+  lastsTo: number | null
+  /** This calendar year (age `inputs.age`), for the table's years. */
+  year: number
   /** For the chart: the corpus still needed at each age after FI (present value of the rest of the plan). */
   needed: { age: number; value: number }[]
   /** Goals before FI that savings can't cover, summed (₹ of their years). */
@@ -333,8 +394,11 @@ export function plan(raw: FireInputs, year = new Date().getFullYear()): FirePlan
   const F = fireNumber(inp)
   const deflate = (v: number, t: number) => v / (1 + inp.inflation) ** t
   const build = accumulate(inp, n)
-  const proj = sum(build.buckets)
+  const proj = build.total
   const draw = drawdown(inp, proj)
+  // Past plan-until: the same drawdown with a longer horizon (no goals there: they're all before plan-until).
+  const long = inp.untilAge < LEDGER_MAX_AGE ? drawdown({ ...inp, untilAge: LEDGER_MAX_AGE }, proj) : draw
+  const end = long.runsOutAt === null ? long.rows.length : long.rows.findIndex((r) => r.age === long.runsOutAt) + 1
   const fi = fiAgeAtPace(inp)
   const todayF = deflate(F, n)
   const yearly = spendIn(inp, 0)
@@ -358,7 +422,7 @@ export function plan(raw: FireInputs, year = new Date().getFullYear()): FirePlan
     multiple: yearly > 0 ? todayF / yearly : 0,
     projected: proj,
     gap: F - proj,
-    progress: todayF > 0 ? sum(inp.invested) / todayF : 1,
+    progress: todayF > 0 ? investedToday(inp) / todayF : 1,
     fiAge: fi,
     fiYear: fi === null ? null : year + (fi - inp.age),
     runsOutAt: draw.runsOutAt,
@@ -368,6 +432,9 @@ export function plan(raw: FireInputs, year = new Date().getFullYear()): FirePlan
     band: bandOf(withdrawalRate),
     lifestyles,
     rows: [...build.rows, ...draw.rows],
+    ledger: [...build.rows, ...long.rows.slice(0, end)],
+    lastsTo: long.runsOutAt,
+    year,
     needed,
     unpaidGoals: build.rows.reduce((s, r) => s + r.unpaid, 0),
   }
@@ -392,7 +459,9 @@ export function scenarios(raw: FireInputs, opts: { stepUps?: number[] } = {}): S
   const shockAt = (fiT: number) => (t: number) => (t === fiT ? -BAD_FIRST_YEAR : inp.postReturn)
   const out = [
     one("inflation", "Inflation +1%", { ...inp, inflation: inp.inflation + 0.01, healthInflation: inp.healthInflation + 0.01 }),
-    one("returns", "Returns −2%", { ...inp, returns: lower, postReturn: inp.postReturn - 0.02 }),
+    one("returns", "Returns −2%", {
+      ...inp, returns: lower, postReturn: inp.postReturn - 0.02, others: inp.others.map((a) => ({ ...a, rate: a.rate - 0.02 })),
+    }),
     {
       id: "bad-year",
       label: "Bad first year (−25%)",
@@ -400,7 +469,8 @@ export function scenarios(raw: FireInputs, opts: { stepUps?: number[] } = {}): S
       runsOutAt: drawdown(inp, projected(inp), inp.fiAge, { postReturn: shockAt(n) }).runsOutAt,
     },
   ]
-  for (const s of opts.stepUps ?? []) {
+  // A step-up equal to the user's own would only repeat their plan.
+  for (const s of (opts.stepUps ?? []).filter((v) => Math.abs(v - inp.stepUp) > 1e-9)) {
     out.push(one(`step-${Math.round(s * 100)}`, `Step-up ${Math.round(s * 100)}%`, { ...inp, stepUp: s }))
   }
   return out
@@ -470,7 +540,7 @@ export function stressTest(raw: FireInputs, { paths = 1000, seed = 1 } = {}): St
     }))
     const post = Array.from({ length: N - n }, () => drawReturn(inp.postReturn, postSigma, z()))
     const build = accumulate(inp, n, { buildReturns: (t) => draws[t]! })
-    const draw = drawdown(inp, sum(build.buckets), inp.fiAge, { postReturn: (t) => post[t - n]! })
+    const draw = drawdown(inp, build.total, inp.fiAge, { postReturn: (t) => post[t - n]! })
     if (draw.runsOutAt === null) ok++
     const rows = [...build.rows, ...draw.rows]
     for (let t = 0; t < N; t++) balances[t]![p] = rows[t]!.balance
@@ -514,6 +584,8 @@ export function toHash(raw: FireInputs): string {
   }
   if (x.lifestyle !== 1) p.set("l", String(x.lifestyle))
   x.goals.forEach((g, i) => p.set(`g${i}`, [g.name, g.age, Math.round(g.amount), pctKey(g.inflation)].join("~")))
+  // "~" separates the fields, so it can't be in a name.
+  x.others.forEach((a, i) => p.set(`o${i}`, [a.name.replace(/~/g, "-"), Math.round(a.amount), pctKey(a.rate), Math.round(a.monthly)].join("~")))
   return `#${p.toString()}`
 }
 
@@ -530,6 +602,13 @@ export function fromHash(hash: string): FireInputs | null {
     const [name = "Goal", age, amount, inflation] = g.split("~")
     goals.push({ name, age: Number(age), amount: Number(amount), inflation: Number(inflation) / 100 })
   }
+  const others: OtherAsset[] = []
+  for (let i = 0; i < MAX_OTHERS; i++) {
+    const o = p.get(`o${i}`)
+    if (!o) continue
+    const [name = "Other", amount, rate, monthly] = o.split("~")
+    others.push({ name, amount: Number(amount), rate: Number(rate) / 100, monthly: Number(monthly ?? 0) })
+  }
   const returns = { ...DEFAULTS.returns, ...buckets("r", fromPct) }
   return sanitize({
     age: num(p.get("a")),
@@ -537,6 +616,7 @@ export function fromHash(hash: string): FireInputs | null {
     untilAge: num(p.get("u")),
     expenses: num(p.get("e")),
     invested: { equity: 0, debt: 0, epf: 0, ppf: 0, gold: 0, ...buckets("v", num) },
+    others,
     sip: num(p.get("s")),
     stepUp: fromPct(p.get("su")),
     epfMonthly: num(p.get("ec")) ?? 0,
