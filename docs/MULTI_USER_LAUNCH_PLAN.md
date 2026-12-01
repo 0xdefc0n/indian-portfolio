@@ -2535,7 +2535,7 @@ decided by the owner on 2026-11-29 (decisions in bold).
 - **Defaults with no published source:** healthcare inflation **8%**, education inflation **10%**, gold return
   **10%**. Each is labelled as an assumption the user can change.
 - **Monte Carlo: yes, as an optional "Stress test" tab labelled illustrative,** with random returns (equity volatility
-  18%, debt 2%). Not bootstrapped from the Nifty TRI history (the niftyindices.com consent is still an M17 item).
+  18%, debt 2%). Not bootstrapped from the Nifty TRI history (the niftyindices.com consent was still pending then; ✅ received 2026-12-01, so a bootstrap is now possible).
 - **Extras in M27: one-off goals and the share link.** Not in M27: tax on withdrawals, other income after FI, coast
   and barista FIRE (see "Later").
 
@@ -2690,7 +2690,7 @@ before 5 years of service and PPF before maturity. "Approximate, not investment 
 - other income after FI, coast and barista FIRE;
 - a dashboard card ("FI in 2041 · 34%") and the trend of the FI date over time;
 - saved scenarios side by side; a suggested step-up from real SIP history; a glide path; NPS;
-- a stress test bootstrapped from Nifty TRI history once the niftyindices.com consent exists.
+- a stress test bootstrapped from Nifty TRI history (the niftyindices.com consent now exists, 2026-12-01).
 
 ### 21.4 Benchmark score (D23, M28)
 - **0–100 per fund and stock**, against the category's index. Market data, the same for everyone, computed in the
@@ -2701,8 +2701,7 @@ Public market data only: a score is keyed by scheme code or ISIN and never says 
 
 **Owner's decisions (2026-11-27):**
 - **Index data: TRI from niftyindices.com.** ⚠️ Its terms of use forbid "systematic or automated data collection …
-  without our express written consent". **The owner is getting that consent**, and it's an M17 owner item. Until
-  then it runs on staging only. The source sits in one section of `worker/src/market/score.ts`, so a licensed feed
+  without our express written consent". ✅ **Consent received (owner, 2026-12-01)**, so it runs in production too. The source sits in one section of `worker/src/market/score.ts`, so a licensed feed
   can replace it.
 - **The formula: researched rather than invented** (owner: "do deep research about how other people are doing it").
   See "Score" below.
@@ -2992,8 +2991,7 @@ leaves the old unit count at the new adjusted price (§10.4.5 "Later").
     Re 1/- Per Share`, `Dividend - Rs 1.50 Per Share`, `Demerger`, `Scheme Of Arrangement …`, `Amalgamation`. A
     subject with several actions (`Bonus 1:1/Dividend- Rs 2 Per Share`) is split on `/`. Spacing and spelling vary
     (`RsN/-`, `Arangement`), so the parser is tolerant. Anything it can't read is stored as `other` and never applied.
-  - ⚠️ **Terms:** NSE's website terms for automated use aren't checked yet. Like Upstox (§10.4.5), this is an M17
-    owner item: NSE's written OK, or a licensed feed. The source sits in one section of `worker/src/market/corp.ts`.
+  - ✅ **Terms:** NSE's OK for automated use received (owner, 2026-12-01), so it runs in production too. The source sits in one section of `worker/src/market/corp.ts`.
   - **NSE only.** A BSE-only share gets no automatic adjustment. It keeps M20's ±20% jump flag in daily returns and
     shows "Corporate actions aren't tracked for this share".
 - **Job** (`pf-market` queue, on the 07:00 IST nav-ingest cron): fetch the last 30 days of actions each night, and
