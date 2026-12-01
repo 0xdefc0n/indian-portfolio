@@ -1454,9 +1454,8 @@ already valued at their AMFI NAV (an ETF's NAV tracks its market price closely).
   - Today's candle isn't in the history yet in the evening; `…/historical-candle/intraday/{key}/days/1` has it.
   - **History is adjusted for bonuses and splits**: Reliance's 1:1 bonus (Oct 2024) shows ~₹1,340 before it, not
     ~₹2,700. So a stored close can change after a corporate action.
-  - ⚠️ **Terms:** Upstox's terms for third-party commercial use are unclear (a community-forum answer suggests only
-    Upstox customers should consume the data). **Before production (M17), get Upstox's written OK or move to a
-    licensed feed.** The source sits in one section of `worker/src/market/prices.ts`, so swapping it changes nothing
+  - ✅ **Terms:** Upstox's terms for third-party commercial use were unclear, so its OK was an M17 item. **Received
+    (owner, 2026-12-01)**, so it runs in production too. The source sits in one section of `worker/src/market/prices.ts`, so swapping it changes nothing
     else.
 
 **Tables** (`migrations/market/0008_stock_price.sql`): `tracked_equity` (ISIN, exchange `NSE`/`BSE`/`none`,
@@ -2416,7 +2415,7 @@ get a nightly rebuild; parse ~1.5 vCPU-s on average; build ~0.5 vCPU-s.
 - Daily web push ("PocketFolio today: +₹2,340") after the market day is final. Needs the installed PWA on iOS
   (16.4+), the user's opt-in and VAPID keys. It builds on §10.5 and §13A.
 - ~~Exchange prices for ETFs and stocks held in CDSL~~: built in M20 (§10.4.5). A licensed price feed in place of
-  Upstox's public API, if Upstox won't confirm its terms (M17).
+  Upstox's public API is no longer needed for launch (Upstox's OK received, 2026-12-01).
 - Manually entered FD, PPF and EPF with approximate returns (M19), and stock gains from broker tradebooks or manual buy
   prices (M21). Owner request, 2026-11-26; see `docs/MILESTONES.md` Phase 8. Design to be written before each starts.
 - AI portfolio analysis (M32) and the admin panel (M33) are scheduled after launch (§21.8, §21.9).
@@ -3121,7 +3120,8 @@ unknown".
 3. **Tax P&L files: later.**
 4. **The 7 brokers with known formats now** (Zerodha, Groww, Angel One, Upstox, ICICI Direct, Paytm Money, Dhan).
    Kotak, HDFC Securities, SBI Securities and Motilal Oswal follow once one real export header each is available.
-5. Not asked; the default applies: **NSE's terms are an M17 owner item**, like Upstox's.
+5. Not asked; the default applies: **NSE's terms are an M17 owner item**, like Upstox's. ✅ Both received (owner,
+   2026-12-01).
 
 #### As built (M21)
 - **Code:** engine `engine/parsers/tradebook.py` (7 header profiles; the header row is searched for in the first 60
