@@ -361,11 +361,17 @@ describe('wiring', () => {
     await seedFunds()
     ppfasSite()
     engineParse()
-    const batch = createMessageBatch<MarketMessage>('pf-market', [{ id: 'm1', timestamp: new Date(), attempts: 1, body: { type: 'amc' } }])
-    const qctx = createExecutionContext()
-    await handleMarketBatch(batch, on())
-    await waitOnExecutionContext(qctx)
-    expect((await getQueueResult(batch, qctx)).explicitAcks).toEqual(['m1'])
+    // The queue consumer reads the real clock; pin Date to 12 Nov so the target month stays October whatever today is.
+    vi.useFakeTimers({ toFake: ['Date'], now: NOV12, shouldAdvanceTime: true })
+    try {
+      const batch = createMessageBatch<MarketMessage>('pf-market', [{ id: 'm1', timestamp: new Date(), attempts: 1, body: { type: 'amc' } }])
+      const qctx = createExecutionContext()
+      await handleMarketBatch(batch, on())
+      await waitOnExecutionContext(qctx)
+      expect((await getQueueResult(batch, qctx)).explicitAcks).toEqual(['m1'])
+    } finally {
+      vi.useRealTimers()
+    }
     expect(await all('SELECT status FROM scrape_run')).toEqual([{ status: 'ok' }])
   })
 })
