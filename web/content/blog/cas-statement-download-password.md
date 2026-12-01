@@ -39,6 +39,8 @@ Fill in the "CAS - CAMS+KFintech" form on the CAMS website. The PDF is emailed t
 4. Enter the email ID registered in your folios. The PAN box is marked optional.
 5. Set a password, confirm it, and submit.
 
+![CAMS's CAS form with Detailed chosen. Outlines mark the Summary or Detailed choice and the period options (2), the three folio listing options (3), the Email box filled with asha@example.com (4), and the Password and Confirm Password boxes showing dots (5). The PAN (optional) box is left empty.](cams-cas-form.png "CAMS's CAS request form, with the fields from steps 2 to 5 marked. Screenshot from camsonline.com, 1 December 2026.")
+
 The rule printed under the password box reads: "Password should be alphanumeric and must start with an alphabet. Length should be a minimum of 8 characters and a maximum of 15 characters. Must contain at least one uppercase letter and one numeric character." It then adds that the password must contain at least one of these special characters: `@ # $ * _`.
 
 The first sentence says "alphanumeric" and the last one asks for a special character. Follow the last one: include one of `@ # $ * _`.
@@ -50,9 +52,11 @@ CAMS also offers a separate [CAS-CAMS statement](https://www.camsonline.com/Inve
 KFintech's mailback form produces the same CAMS-plus-KFintech statement. You choose the password here too.
 
 1. Open [KFintech's CAS page](https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement).
-2. Choose Summary or Detailed, and tick "With zero balance folio" if you want closed folios listed.
+2. Choose Summary or Detailed. Summary has a "With zero balance folio" box to tick if you want closed folios listed. Detailed asks for a period instead: current financial year, previous financial year or a specific period.
 3. Enter the email ID registered in your folios. PAN is optional.
 4. Enter a password, re-enter it, complete the security check and submit.
+
+![KFintech's CAS form with Summary chosen and "With zero balance folio" ticked (2), the Enter Email ID box filled with asha@example.com (3), and the two password boxes showing dots with the empty security check box below them (4). The PAN (optional) box is left empty.](kfintech-cas-form.png "KFintech's CAS request form, with the fields from steps 2 to 4 marked. Screenshot from mfs.kfintech.com, 1 December 2026.")
 
 KFintech's page says the password must contain a minimum of 8 characters, 1 uppercase letter, 1 lowercase letter, 1 number and 1 special character. It lists the allowed special characters as `@ ! # $ * _ - & % ^ + = . , ; : ( ) [ ] < > / | ' "`.
 
@@ -70,6 +74,8 @@ If NSDL is your default depository, it emails the eCAS to the address on your de
 2. If you don't know your CAS ID, NSDL's [Know your CAS page](https://nsdl.com/investor/know-your-cas) says you can enter your PAN, DP name and ID, and client ID instead.
 3. To download a statement, NSDL points you to the NSDL SPEED-e mobile app or [IDeAS](https://eservices.nsdl.com/). You register with your demat account details first.
 
+![The "Subscribe to e-CAS / Update your Email ID" form on NSDL's eCAS site, with three boxes marked 1: Enter Your CAS ID (empty), Enter Your PAN (filled with ABCDE1234F), and the box under the captcha picture where you type its text (empty).](nsdl-ecas-subscribe.png "NSDL's eCAS subscription form: the CAS ID, PAN and captcha boxes from step 1. Screenshot from nsdlcas.nsdl.com, 1 December 2026.")
+
 Password: the PAN of the first or sole demat account holder, in capital letters.
 
 ## How do I get my CDSL eCAS?
@@ -78,6 +84,8 @@ Register your email with your CDSL depository participant (your broker, usually)
 
 1. Ask your depository participant to update your email ID and record your consent for email statements, as [CDSL's FAQ](https://www.cdslindia.com/CAS/FAQ.html) describes.
 2. To download a statement CDSL has already sent, use the [CAS login on cdslindia.com](https://www.cdslindia.com/CAS/LoginCAS.aspx). It asks for your PAN, your 16-digit BO ID and your date of birth.
+
+![CDSL's "Log into CAS / Declare Bonafide" page, with three boxes marked 2: PAN Card No (filled with ABCDE1234F), BO ID and Date of Birth. Below them are an "I'm not a robot" check and a Submit button.](cdsl-cas-login.png "CDSL's CAS login: the PAN, BO ID and date of birth boxes from step 2. Screenshot from cdslindia.com, 1 December 2026.")
 
 Password: the PAN of the first or sole demat account holder, in capital letters.
 

@@ -97,6 +97,8 @@ A made-up fund with eight years of history:
 | Consistency (average of the two) | | 65 |
 | **Score** | half of 70 plus half of 65, rounded | **68, close to its index** |
 
+![A fund's benchmark score in PocketFolio: 68 out of 100, close to its index (Nifty 500 TRI), with the lines "Beat Nifty 500 TRI in 7 of every 10 rolling 5-year periods" and "2 points a year ahead after adjusting for risk", and the fund's 3- and 5-year yearly returns next to the index's.](benchmark-score.png "The same made-up fund as it appears in a fund's details in PocketFolio.")
+
 A few details matter when you read a score:
 
 - It changes once a month, at month-end.

@@ -110,7 +110,9 @@ Some overlap is expected and can be deliberate. An index fund and a large-cap fu
 
 Yes, though the spreadsheet above gives the same answer for free if you are comfortable with a pivot table.
 
-[PocketFolio](/login) does the same calculation in its "Stocks inside your funds" view. It reads each fund's holdings from the fund houses' monthly portfolio disclosures, weights them by how much each family member holds in each fund, and sums them across the family. For every company it shows your total exposure and which funds hold it, and it notes when the family holds more than one fund in the same category. You upload each member's CAS; nobody else in the family needs an account. It is free today. For tracking the whole family's wealth in one place more generally, see our post on [tracking your family's mutual funds and stocks](/blog/track-family-mutual-funds-one-place).
+[PocketFolio](/login) does the same calculation in its "Stocks you own through funds" panel, under Insights,. It reads each fund's holdings from the fund houses' monthly portfolio disclosures, weights them by how much each family member holds in each fund, and sums them across the family. For every company it shows your total exposure and which funds hold it, and it notes when the family holds more than one fund in the same category. You upload each member's CAS; nobody else in the family needs an account. It is free today. For tracking the whole family's wealth in one place more generally, see our post on [tracking your family's mutual funds and stocks](/blog/track-family-mutual-funds-one-place).
+
+![PocketFolio's "Stocks you own through funds" panel for a demo family: the ten largest companies held through two funds, each with its value, the share of the portfolio, how many funds hold it and each person's share, and a sector breakdown beside it.](stocks-inside-funds.png "The family-wide look-through in PocketFolio, for a demo family with made-up holdings.")
 
 ## Sources
 

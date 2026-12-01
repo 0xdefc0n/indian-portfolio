@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest"
 
 import { formatDate, includedPosts, type PostMeta, relatedPosts } from "@/lib/blog-meta"
-import { compilePost, indexModule, parsePost, readingMinutes } from "@/lib/blog-source"
+import { compilePost, imageRefs, indexModule, parsePost, readingMinutes } from "@/lib/blog-source"
 import { articleJsonLd, blogPages, headTags, rssXml, SITE, sitemapXml } from "@/lib/seo"
 
 const front = (fields: Record<string, string>) =>
@@ -94,6 +94,33 @@ describe("compilePost", () => {
     expect(html).toContain("</table></div>")
     expect(html).not.toContain("<script")
     expect(html).not.toContain("<div>x")
+  })
+})
+
+describe("images", () => {
+  const IMG = new Map([["form.png", { src: "/blog-img/download-cas/form-ab12cd34.webp", width: 640, height: 360 }]])
+
+  it("an image on its own line is a figure with its title as the caption, lazy and with its size", () => {
+    const html = compilePost(post({}, 'Text.\n\n![The CAMS form](form.png "CAMS\'s form, 1 December 2026")\n\nMore.'), new Set(), IMG)
+    expect(html).toContain('<figure><a href="/blog-img/download-cas/form-ab12cd34.webp"><img src="/blog-img/download-cas/form-ab12cd34.webp" alt="The CAMS form" width="640" height="360" loading="lazy" decoding="async"></a><figcaption>CAMS\'s form, 1 December 2026</figcaption></figure>')
+  })
+
+  it("fails the build on a missing image, missing alt text, or anything but a file in the post's folder", () => {
+    expect(() => compilePost(post({}, "![x](gone.png)"), new Set(), IMG)).toThrow(/isn't in content\/blog\/download-cas/)
+    expect(() => compilePost(post({}, "![](form.png)"), new Set(), IMG)).toThrow(/no alt text/)
+    expect(() => imageRefs("![x](https://example.com/a.png)")).toThrow(/post's own folder/)
+    expect(() => imageRefs("![x](../other/a.png)")).toThrow(/post's own folder/)
+    expect(imageRefs("![a](one.png) and ![b](two-2.webp)\n\n![a again](one.png)")).toEqual(["one.png", "two-2.webp"])
+  })
+
+  it("a post's cover is its share image: og:image with its size, a large Twitter card, the Article's image", () => {
+    const meta = { ...post(), body: undefined, cover: { src: "/blog-img/download-cas/cover-1.webp", width: 720, height: 378, og: "/blog-img/download-cas/cover-2.png" } }
+    const page = blogPages([meta])[1]!
+    const h = headTags(page, { indexable: true })
+    expect(h).toContain('<meta property="og:image" content="https://pocketfolio.in/blog-img/download-cas/cover-2.png" />')
+    expect(h).toContain('<meta property="og:image:width" content="1200" />')
+    expect(h).toContain('<meta name="twitter:card" content="summary_large_image" />')
+    expect(articleJsonLd(meta).image).toEqual(["https://pocketfolio.in/blog-img/download-cas/cover-2.png"])
   })
 })
 

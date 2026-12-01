@@ -78,6 +78,8 @@ It reads the same statements described above. You upload a CAMS or KFintech CAS,
 
 It then values everything at the latest NAV and share price, works out XIRR per fund, per person and for the whole family, and shows which companies the family owns through its funds. FD, PPF, EPF and gold are typed in by hand. Statement PDFs are deleted after reading, and passwords are not stored; the [security page](/security) has the details.
 
+![PocketFolio's family view for a demo family: an Everyone total at the top, each person's value and share of the family below it, then the money split into mutual funds, stocks and ETFs, FD/PPF/EPF, and gold and silver.](family-overview.png "One family view: everyone together, each person a tap away. Demo family, made-up figures.")
+
 Where it is weaker than the other routes:
 
 1. **Upload only.** It does not fetch statements for you and does not link to any account. Units bought after a statement's date appear when you upload a newer statement.

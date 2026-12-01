@@ -26,4 +26,24 @@ Intro paragraph.
 - Start the body at `##`: the page shows the title as the only H1. No raw HTML; Markdown and GFM tables only.
 - Every post cites its sources and carries a "Last checked" line. The page adds the "not investment advice" note and
   the call to action.
-- Screenshots, if any, use demo data only.
+## Images
+
+Each post's images live in a folder named after it: `fire-number-india/`.
+
+- **Cover:** `cover.png`, 2400 × 1260. It shows at the top of the post and on its card, and is the share image
+  (WhatsApp, LinkedIn, X). Make or remake it with `scripts/blog-covers.mjs`, which draws it in design system v2 from the
+  title. A new post needs its drawing added to `ART` in that script.
+- **In the text:** put an image on its own line, with alt text and a caption in quotes:
+  `![What the screenshot shows](cams-cas-form.png "The caption under it.")`
+  - Make images at 2× (`deviceScaleFactor: 2`). The build converts them to WebP and shows them at half their pixels.
+  - A missing file, missing alt text, or a path outside the folder fails the build.
+- **Screenshots:**
+  - Official sites: `scripts/blog-shots/official.mjs`. It fills in example values only (`asha@example.com`,
+    `ABCDE1234F`) and never submits anything. Re-run it when a site changes, and update the date in the caption.
+  - PocketFolio itself: `scripts/blog-shots/app.mjs`, from demo data only. That means made-up people, real company
+    names with made-up weights, and generic fund names, so no real fund is shown with invented returns. Never use a real
+    account.
+  - Drawn figures: `scripts/blog-shots/figures.mjs`.
+  - All three scripts mark fields with `scripts/blog-shots/annotate.mjs`: a gold outline plus a number that matches the
+    step in the post.
+- **A draft's images never ship.** They are emitted only for published posts.

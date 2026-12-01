@@ -10,6 +10,8 @@ import { articleJsonLd, PUBLIC_PAGES, SITE } from "@/lib/seo"
 const built = import.meta.glob<string>("../dist/**/*.html", { query: "?raw", import: "default", eager: true })
 const file = (name: string) => built[`../dist/${name}`]
 const text = import.meta.glob<string>("../dist/**/*.xml", { query: "?raw", import: "default", eager: true })
+// Every image file name the build ships (names only; the files aren't read).
+const images = Object.keys(import.meta.glob("../dist/**/*.{webp,png,jpg}"))
 // Every text file the build ships (pages, chunks, styles, feeds), for the "no draft anywhere" check.
 const shipped = import.meta.glob<string>("../dist/**/*.{html,js,css,xml,txt,json,webmanifest}", { query: "?raw", import: "default", eager: true })
 const sources = import.meta.glob<string>("../content/blog/*.md", { query: "?raw", import: "default", eager: true })
@@ -58,6 +60,7 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
   it("no draft post leaves any trace in the build: no page, chunk, sitemap entry, feed item or link (M26)", () => {
     expect(Object.keys(shipped).length).toBeGreaterThan(10)
     for (const d of drafts) {
+      expect(images.filter((f) => f.includes(d.slug)), `${d.slug} has images in the build`).toEqual([])
       for (const [f, content] of Object.entries(shipped)) {
         expect(f, `${d.slug} has a file`).not.toContain(d.slug)
         expect(content.includes(`/blog/${d.slug}`), `${f} mentions /blog/${d.slug}`).toBe(false)
@@ -82,5 +85,8 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
     expect(ld.find((d) => d["@type"] === "Article")).toEqual(JSON.parse(JSON.stringify(articleJsonLd(p))))
     expect(text["../dist/blog/feed.xml"]).toContain(`<link>${SITE.origin}/blog/${slug}</link>`)
     expect(text["../dist/sitemap.xml"]).toContain(`<loc>${SITE.origin}/blog/${slug}</loc>`)
+    // Every image the post uses (and its cover) is in the build.
+    for (const src of [...html.matchAll(/<img src="(\/blog-img\/[^"]+)"/g)].map((m) => m[1]!)) expect(images).toContain(`../dist${src}`)
+    if (p.cover) expect(images).toContain(`../dist${p.cover.og}`)
   })
 })

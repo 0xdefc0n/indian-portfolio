@@ -118,6 +118,8 @@ Start with what your household actually spends. A few months of bank and card st
 
 You can do this in a spreadsheet, or in PocketFolio's [FIRE calculator](/fire), which needs no sign-in and runs in your browser, so nothing you type is sent anywhere. Signed in, it starts from your family's actual portfolio. Whichever you use, treat the result as a rough plan, and revisit it every year as your spending and savings change.
 
+![The FIRE calculator with the example filled in: (1) age 40, (2) monthly spending of ₹1,00,000, free at age 55. It shows ₹10.28 crore needed at 55, ₹3.72 crore in today's money, 31 times a year's spending, and a first year's withdrawal of 3.3%.](fire-calculator.png "Meera and Vikram's example in the FIRE calculator. The example doesn't set savings or a SIP, so only the amount needed at 55 matches the table above.")
+
 ## Sources
 
 - [William P. Bengen, Determining Withdrawal Rates Using Historical Data, Journal of Financial Planning (October 1994), FPA reprint](https://www.financialplanningassociation.org/sites/default/files/2021-04/MAR04%20Determining%20Withdrawal%20Rates%20Using%20Historical%20Data.pdf)

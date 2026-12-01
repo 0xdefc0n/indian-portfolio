@@ -42,9 +42,13 @@ MITRA (Mutual Fund Investment Tracing and Retrieval Assistant) is a search run j
 MF Central's FAQs say you can use it to check holdings for yourself or someone else, which is what makes it useful for a parent.
 
 1. Open MITRA from the [MF Central home page](https://www.mfcentral.com/) (the "MITRA" link at the top).
-2. Verify yourself first. The page asks for your own PAN, and MF Central's FAQ says sign-in is by OTP.
+2. Verify yourself first. The page asks for your own PAN (or PEKRN, if you are PAN-exempt), and MF Central's FAQ says sign-in is by OTP.
 3. Search using the first holder's name plus at least two other details: PAN, email, mobile, date of birth or bank account number, or address, city, PIN code or a nominee's name. Use the details as they were at the time of investment, which is why old addresses and numbers matter.
 4. You can run up to 10 searches a day, so try different combinations.
+
+![The top menu of MF Central's home page, with the MITRA link, which carries a small "New" tag, outlined and marked 1.](mfcentral-mitra-link.png "Step 1: the MITRA link at the top of MF Central's home page. Screenshot from mfcentral.com, 1 December 2026.")
+
+![MITRA's first screen on MF Central: a box labelled "Enter your PAN/PEKRN", outlined and marked 2, above a Proceed button.](mitra-pan.png "Step 2: MITRA first asks for your own PAN. Screenshot from app.mfcentral.com, 1 December 2026.")
 
 A match shows only the name of the mutual fund. MF Central's FAQ is clear that this is a "probable" match, not proof of a folio. You then contact that fund house or its registrar, who checks the records. MF Central lists the documents to carry: PAN, address proof (old and new, if the address changed), a photo, and cheques or statements for closed and current bank accounts. For a deceased parent, add the death certificate and proof of your relationship, and ask what else they need.
 

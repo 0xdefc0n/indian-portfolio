@@ -9,6 +9,35 @@ All 8 posts are in `web/content/blog/` with `draft: true`. Each goes live only a
 - Below are the points that couldn't be confirmed, or where official sources disagree. Each post says so in its text
   where it matters.
 
+## Images (all posts)
+
+- **Covers:** every post has one in the app's style. It is also the picture shown when the post is shared.
+- **Screenshots:**
+
+  | Post | Images |
+  |---|---|
+  | 1 | CAMS form, KFintech form, NSDL e-CAS subscribe page, CDSL CAS login (official sites, example values only, nothing submitted) |
+  | 2 | PocketFolio's family view (demo family) |
+  | 4 | The XIRR spreadsheet, as a drawn figure |
+  | 5 | "Stocks you own through funds" (demo family) |
+  | 6 | A fund's benchmark score (demo, matches the post's 68 example) |
+  | 7 | MF Central's MITRA link and MITRA's PAN screen |
+  | 8 | The FIRE calculator with the post's example |
+
+  Post 3 has only its cover.
+- **To fix:** in the KFintech screenshot the outlines cross the small "Enter Email ID" and "Enter Password" labels. The
+  script is fixed, but repeat automated visits to KFintech were blocked here. To replace the image, run once:
+  `cd web && PLAYWRIGHT=… CHROME=… node scripts/blog-shots/official.mjs kfintech`.
+- **Captcha pictures:** the NSDL and KFintech screenshots show the site's captcha picture. It's harmless, but say if
+  you'd rather have it blurred.
+- **Step text changed to match the live pages:**
+  - Post 1, KFintech step 2: the "With zero balance folio" box appears only for Summary. Detailed asks for a period
+    instead.
+  - Post 7, MITRA step 2: the page asks for "PAN/PEKRN".
+- **Not changed, for you to decide:** post 7 says "The KFintech CAS page offers the same statement". KFintech's
+  Detailed CAS has no zero-balance option, unlike CAMS's.
+- **Post 5:** the post now calls the view by its name in the app, "Stocks you own through funds", under Insights.
+
 ## 1. `cas-statement-download-password`: download your CAS and open it
 
 The password rules are now taken from the official pages only:

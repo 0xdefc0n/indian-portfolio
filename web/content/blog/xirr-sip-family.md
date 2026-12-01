@@ -45,6 +45,8 @@ Put each cash flow on its own row with its date, enter money you put in as a neg
 3. In the last row, enter today's date and the current value of the units as a positive amount, as if you sold everything today.
 4. In an empty cell, type `=XIRR(B2:B14, A2:A14)` and format the cell as a percentage.
 
+![A spreadsheet with the SIP's dates in column A (1), the twelve instalments as negative amounts in column B (2), today's value of ₹1,30,000 as a positive amount in the last row (3), and =XIRR(B2:B14, A2:A14) in cell D2 returning 15.72% (4).](xirr-sheet.png "The four steps in a spreadsheet. The numbers match the steps above.")
+
 For the SIP above, the sheet looks like this:
 
 | | A (date) | B (amount, ₹) |

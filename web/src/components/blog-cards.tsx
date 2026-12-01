@@ -17,14 +17,19 @@ export function PostCard({ post, heading: H = "h2" }: { post: PostMeta; heading?
   return (
     <Link
       href={`/blog/${post.slug}`}
-      className="glass lift flex h-full flex-col rounded-[24px] p-5 focus-visible:outline-2 focus-visible:outline-ring sm:p-6"
+      className="glass lift flex h-full flex-col overflow-hidden rounded-[24px] focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <p className="text-xs text-muted-foreground">
-        <PostDate post={post} />
-        {post.draft && <span className="ml-2 rounded-md bg-surface-2 px-1.5 py-0.5 ring-1 ring-border">Draft</span>}
-      </p>
-      <H className="mt-2 text-lg leading-snug font-semibold tracking-tight text-balance">{post.title}</H>
-      <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{post.description}</p>
+      {post.cover && (
+        <img src={post.cover.src} width={post.cover.width} height={post.cover.height} alt="" loading="lazy" decoding="async" className="aspect-[40/21] h-auto w-full object-cover" />
+      )}
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <p className="text-xs text-muted-foreground">
+          <PostDate post={post} />
+          {post.draft && <span className="ml-2 rounded-md bg-surface-2 px-1.5 py-0.5 ring-1 ring-border">Draft</span>}
+        </p>
+        <H className="mt-2 text-lg leading-snug font-semibold tracking-tight text-balance">{post.title}</H>
+        <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{post.description}</p>
+      </div>
     </Link>
   )
 }

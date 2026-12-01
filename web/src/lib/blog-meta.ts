@@ -14,7 +14,12 @@ export type PostMeta = {
   tags: string[]
   /** Reading time, at 200 words a minute. */
   minutes: number
+  /** content/blog/<slug>/cover.png, if there is one: shown on the post and its card, and the share image. */
+  cover?: PostImage & { og: string }
 }
+
+/** A processed image: its URL and its display size (half its pixels: images are made at 2× for sharp screens). */
+export type PostImage = { src: string; width: number; height: number }
 
 /** The posts a build includes, newest first. Drafts only when `drafts` (the dev server). */
 export function includedPosts<T extends PostMeta>(all: readonly T[], { drafts }: { drafts: boolean }): T[] {

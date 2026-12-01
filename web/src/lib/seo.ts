@@ -33,6 +33,8 @@ export type PublicPage = {
   lastmod?: string
   /** Links the blog's RSS feed from the head (M26). */
   feed?: boolean
+  /** Its own share image (a post's cover, M26), instead of the site's. */
+  image?: { path: string; width: number; height: number; alt: string }
 }
 
 /** FAQPage structured data from the questions shown on the page. */
@@ -66,7 +68,7 @@ export function articleJsonLd(post: PostMeta) {
     dateModified: post.updated,
     author: { "@type": "Organization", "@id": `${SITE.origin}/#organization`, name: SITE.name, url: abs("/") },
     publisher: { "@id": `${SITE.origin}/#organization` },
-    image: [abs(SITE.image)],
+    image: [abs(post.cover?.og ?? SITE.image)],
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     url,
     inLanguage: "en-IN",
@@ -112,6 +114,7 @@ export function blogPages(posts: readonly PostMeta[] = POSTS): PublicPage[] {
       title: p.title,
       description: p.description,
       article: { published: p.date, modified: p.updated },
+      ...(p.cover && { image: { path: p.cover.og, width: 1200, height: 630, alt: p.title } }),
       lastmod: p.updated,
       feed: true,
       jsonLd: () => [
@@ -223,11 +226,18 @@ export function headTags(page: PublicPage, { indexable }: { indexable: boolean }
     `<meta property="og:title" content="${esc(title)}" />`,
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${abs(SITE.image)}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta property="og:image" content="${abs(page.image?.path ?? SITE.image)}" />`,
+    ...(page.image
+      ? [
+          `<meta property="og:image:width" content="${page.image.width}" />`,
+          `<meta property="og:image:height" content="${page.image.height}" />`,
+          `<meta property="og:image:alt" content="${esc(page.image.alt)}" />`,
+        ]
+      : []),
+    `<meta name="twitter:card" content="${page.image ? "summary_large_image" : "summary"}" />`,
     `<meta name="twitter:title" content="${esc(title)}" />`,
     `<meta name="twitter:description" content="${esc(page.description)}" />`,
-    `<meta name="twitter:image" content="${abs(SITE.image)}" />`,
+    `<meta name="twitter:image" content="${abs(page.image?.path ?? SITE.image)}" />`,
     ...(page.feed ? [`<link rel="alternate" type="application/rss+xml" title="${SITE.name} blog" href="${abs(BLOG.feed)}" />`] : []),
     ...[...structuredData(), ...(page.jsonLd?.() ?? [])].map(jsonScript),
   ].join("\n    ")

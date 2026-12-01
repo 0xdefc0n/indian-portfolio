@@ -52,6 +52,8 @@ const PROSE = [
   "[&_.table-scroll]:my-5 [&_.table-scroll]:overflow-x-auto [&_.table-scroll]:rounded-xl [&_.table-scroll]:ring-1 [&_.table-scroll]:ring-border",
   "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:bg-surface-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-bottom [&_th]:font-semibold [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_td]:align-top",
   "[&_hr]:my-8 [&_hr]:border-border",
+  "[&_figure]:my-7 [&_figure_a]:block [&_figure_a]:no-underline [&_img]:mx-auto [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-xl [&_img]:ring-1 [&_img]:ring-border",
+  "[&_figcaption]:mt-2.5 [&_figcaption]:text-center [&_figcaption]:text-sm [&_figcaption]:leading-6 [&_figcaption]:text-muted-foreground",
 ].join(" ")
 
 function PostBody({ html }: { html: Promise<string> }) {
@@ -116,6 +118,16 @@ export function BlogPostPage({ params }: { params: { slug: string } }) {
               )}
             </p>
           </header>
+          {post.cover && (
+            <img
+              src={post.cover.src}
+              width={post.cover.width}
+              height={post.cover.height}
+              alt=""
+              fetchPriority="high"
+              className="mt-5 mb-2 h-auto w-full rounded-[24px] ring-1 ring-border"
+            />
+          )}
           <Suspense fallback={<Skeleton className="mt-6 h-96 rounded-[24px]" />}>
             <PostBody html={html} />
           </Suspense>

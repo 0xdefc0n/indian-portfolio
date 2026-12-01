@@ -3,7 +3,7 @@
 // the compiled HTML, never this module or the Markdown parser.
 import { Marked, type Tokens } from "marked"
 
-import type { PostMeta } from "./blog-meta.ts"
+import type { PostImage, PostMeta } from "./blog-meta.ts"
 
 export type PostSource = PostMeta & { body: string }
 
@@ -80,8 +80,14 @@ export const headingId = (text: string) =>
  * The post's HTML. `published` is the set of post slugs in this build: a link to any other `/blog/<slug>` (a draft,
  * or a typo) becomes its plain text, so a published page never points at a draft or a 404 (M26).
  */
-export function compilePost(post: PostSource, published: ReadonlySet<string>): string {
+export function compilePost(post: PostSource, published: ReadonlySet<string>, images: ReadonlyMap<string, PostImage> = new Map()): string {
   const ids = new Map<string, number>()
+  const img = (href: string, alt: string) => {
+    const i = images.get(href)
+    if (!i) throw new Error(`blog: ${post.slug}.md: image "${href}" isn't in content/blog/${post.slug}/`)
+    if (!alt.trim()) throw new Error(`blog: ${post.slug}.md: image "${href}" has no alt text`)
+    return `<img src="${i.src}" alt="${escapeAttr(alt)}" width="${i.width}" height="${i.height}" loading="lazy" decoding="async">`
+  }
   const marked = new Marked({
     gfm: true,
     renderer: {
@@ -100,6 +106,20 @@ export function compilePost(post: PostSource, published: ReadonlySet<string>): s
         const t = title ? ` title="${escapeAttr(title)}"` : ""
         return `<a href="${escapeAttr(href)}"${t}>${text}</a>`
       },
+      paragraph({ tokens }: Tokens.Paragraph) {
+        // An image on its own line is a figure; its title ("…" after the file name) is the caption.
+        const only = tokens.filter((t) => !(t.type === "text" && !t.raw.trim()))
+        if (only.length === 1 && only[0]!.type === "image") {
+          const t = only[0] as Tokens.Image
+          const caption = t.title ? `<figcaption>${escapeText(t.title)}</figcaption>` : ""
+          // A tap opens the full-size image, so a phone can zoom into a screenshot's small print.
+          return `<figure><a href="${images.get(t.href)?.src ?? ""}">${img(t.href, t.text)}</a>${caption}</figure>\n`
+        }
+        return `<p>${this.parser.parseInline(tokens)}</p>\n`
+      },
+      image({ href, text }: Tokens.Image) {
+        return img(href, text)
+      },
       html() {
         return "" // no raw HTML in posts: Markdown only
       },
@@ -109,6 +129,18 @@ export function compilePost(post: PostSource, published: ReadonlySet<string>): s
   // Tables scroll sideways on a phone instead of stretching the page (360 px).
   return html.replace(/<table>/g, '<div class="table-scroll"><table>').replace(/<\/table>/g, "</table></div>")
 }
+
+/** Image files a post uses (`![alt](name.png)`), all relative to content/blog/<slug>/. */
+export function imageRefs(body: string): string[] {
+  const refs = new Set<string>()
+  new Marked().walkTokens(new Marked({ gfm: true }).lexer(body), (t) => {
+    if (t.type === "image") refs.add((t as Tokens.Image).href)
+  })
+  for (const r of refs) if (!/^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/.test(r)) throw new Error(`blog: image "${r}": use a file name in the post's own folder (lowercase, hyphens, .png/.jpg/.webp)`)
+  return [...refs]
+}
+
+const escapeText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 
 const escapeAttr = (s: string) => s.replace(/&(?!amp;|lt;|gt;|quot;|#)/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
 

@@ -2541,6 +2541,23 @@ encryption, and demo data only in every screenshot, image and post.
   renders nothing until a post is published.
 - The service worker doesn't precache the blog's HTML (its navigation fallback is the app shell, which renders posts
   itself).
+- **Images (owner, 2026-12-01: covers, plus screenshots wherever a post gives steps):**
+  - **Covers:** each post's `content/blog/<slug>/cover.png` (2400 × 1260) is drawn by `web/scripts/blog-covers.mjs` in
+    design system v2: dark theme, gold, a glass card and Geist, with a simple drawing per topic. The owner chose this
+    over AI-generated or stock images. The cover shows on the post and its card, and is the share image: `og:image`
+    (PNG, 1200 × 630, with its size), `summary_large_image`, and the Article's `image`.
+  - **Images in the text:** `![alt](file.png "caption")`, made at 2×. The plugin converts them with `sharp` (an
+    explicit dev dependency) to WebP at `/blog-img/<slug>/<name>-<hash>.webp`. Each gets its width and height, lazy
+    loading, and a figure with a caption; a tap opens the full image.
+  - A missing file, missing alt text or a path outside the post's folder fails the build. Images are emitted only for
+    published posts; the tests check that no draft's images are in `dist/`.
+  - **Screenshots:**
+    - `scripts/blog-shots/official.mjs` captures the CAMS, KFintech, NSDL, CDSL and MF Central/MITRA pages with
+      example values only. It never submits anything or signs in.
+    - `scripts/blog-shots/app.mjs` captures PocketFolio from demo data: made-up people, real company names with made-up
+      weights, and generic fund names, so no real fund is shown with invented returns or a score.
+    - `scripts/blog-shots/figures.mjs` draws the XIRR spreadsheet figure.
+    - All of them mark fields with `annotate.mjs`: a gold outline and a number that matches the step.
 
 ### 21.3 FIRE calculator (D22, M27)
 - **Public `/fire`:** runs entirely in the browser; the inputs are never sent or stored. An SEO page.
