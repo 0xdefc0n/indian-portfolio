@@ -2259,12 +2259,12 @@ session each, with owner inputs and done-checks per milestone. Phase → milesto
 | 6 | M16, M31, M17 |
 | 7 | M18 |
 | 8 | M19–M21, M28, M29 |
-| 9 (design and growth) | M23–M27, M30 |
+| 9 (design and growth) | M23, M24, M25a, M25b, M26, M27, M30 |
 | 10 (after launch) | M32, M33 |
 
-The build order isn't the phase order (owner, 2026-11-26 and 2026-11-27): … M12 → M14 → M15 → M22 → M23 → M24 →
-**M13** → M25 → M26 → M27 → M30 → M18 → M19 → M29 → M20 → M28 → M21 → **M16** → M31 → **M17** (production launch)
-→ M32 → M33. Why: see MILESTONES.md "Order notes".
+The build order isn't the phase order (owner, 2026-11-26, 2026-11-27 and 2026-11-29): … M12 → M14 → M15 → M22 →
+**M13** → M18 → M19 → M29 → M20 → M28 → M21 → M23 → M24 → M34 → M25a → M27 → M26 → M25b → M30 → **M16** → M31 →
+**M17** (production launch) → M32 → M33. Why: see MILESTONES.md "Order notes".
 
 The phase text below stays the reference for acceptance criteria. Each phase ends with its acceptance criteria met and
 a commit/PR.
@@ -2448,7 +2448,7 @@ encryption, and demo data only in every screenshot, image and post.
 - **Scope:** every existing screen, plus a redesigned dashboard (same data, new hierarchy). The M15 icons and store
   screenshots are regenerated. M24 rewrites §13 as the v2 reference and updates the `CLAUDE.md` hard rule.
 
-### 21.2 Public pages: landing, SEO, blog (D22, M25, M26)
+### 21.2 Public pages: landing, SEO, blog (D22, M25a, M25b, M26)
 - **Prerendered:** public routes (`/`, `/blog/*`, `/fire`, legal pages) are built as real HTML at build time and served
   by Workers Static Assets. App routes stay SPA and `noindex`. A signed-in visitor on `/` goes to the dashboard.
 - **Metadata:** title, description, canonical, Open Graph/Twitter images, structured data (`Organization`, `WebSite`,
@@ -2459,7 +2459,63 @@ encryption, and demo data only in every screenshot, image and post.
 - **Blog:** Markdown in the repo with a `draft` flag. Claude drafts 6–8 posts from M23's keyword research; **each goes
   live only after the owner's OK**. Every post cites sources and says "not investment advice".
 - **Landing content:** from M23 (positioning, sections, FAQ). Its main point: one private place for the whole
-  family's investments, from the statements they already have.
+  family's wealth, from the statements they already have.
+
+**Owner's decisions (2026-11-29, M25a):**
+- **Positioning:** say "wealth", not "investments": "your whole family's wealth in one place". M23's line is the
+  starting point, but "Free, and nothing to sell you" is rewritten. The copy must not read as machine-written.
+- **Headline A** ("Your whole family's investments, in one private dashboard"), reworded with "wealth".
+- **FAQ 6, "how do you make money?":** say it openly. Free now; some features may become paid later. M31 decides
+  which.
+- **robots.txt (production):** allow everything public to every crawler. That includes the AI search bots
+  (`OAI-SearchBot`, `PerplexityBot`) and the AI training bots (`GPTBot`, `Google-Extended`). `/api/` is disallowed
+  for all of them.
+
+**As built (M25a):**
+- **One list of public pages:** `web/src/lib/seo.ts` `PUBLIC_PAGES`. It drives the prerender, the head tags, the
+  sitemap and the document title on client-side navigation. M27, M26 and M25b add their routes there. `PUBLIC_NAV`
+  turns the header's FIRE and Blog links on once those pages exist.
+- **How pages are prerendered:**
+  - `npm run build` = `tsc` → `vite build` → `vite build --ssr src/entry-server.ts` → `scripts/prerender.mjs`.
+  - The app's route tree is shared by the browser and the build (`src/root.tsx`).
+  - The build renders each page with React's `prerender` (which waits for the lazy page chunks) and writes
+    `dist/<page>.html`. `privacy.html` serves `/privacy`, because Workers Static Assets uses auto-trailing-slash.
+  - The browser hydrates a page that arrives with HTML and mounts the empty app shell as before.
+  - The build fails if a page renders without its `<h1>`.
+- **Changes for the server render:**
+  - The install store has a server snapshot.
+  - The theme toggle picks its icon with CSS (`dark:`), so the hydrating render matches.
+  - The service-worker hook is stubbed in the server build.
+  - `/api/me` caching moved to `lib/me.ts`, so the public header can say "Your portfolio" instead of "Sign in" once
+    the app has seen the session.
+- **Indexing by environment:**
+  - Only `SITE_ENV=production` (set in `deploy-production.yml`) builds indexable pages and the crawlable robots.txt.
+  - Every other build (staging, local, CI) is blocked everywhere: `noindex` on every page, `Disallow: /` in
+    robots.txt, and `X-Robots-Tag: noindex` on every asset (`_headers`).
+  - The app shell (`index.html`, served for every app route) is always `noindex`.
+- **Metadata on every public page:**
+  - title, description, canonical (always `https://pocketfolio.in`), Open Graph and Twitter tags;
+  - `Organization` and `WebSite` JSON-LD;
+  - `sitemap.xml` from `PUBLIC_PAGES`.
+
+  The share image is the app icon until M25b makes one per page.
+- **What "/" serves, decided in the Worker** (`worker/src/lib/home.ts`, `run_worker_first: ["/api/*", "/",
+  "/landing"]`):
+  - A request with Better Auth's session cookie gets the app shell, which opens the dashboard.
+  - Any other request gets `dist/landing.html` (M25b). Until it exists, it gets the app shell, which sends the visitor
+    to `/login` as today.
+  - `/landing` itself redirects to `/`. Responses carry `Vary: Cookie`.
+  - Only the cookie's presence is checked: no D1 read and no extra API call for visitors.
+
+  Not a client redirect, because that would flash the landing page to signed-in users and cost every visitor a
+  `/api/me` call.
+- **For M25b:**
+  - The service worker precaches the app shell, not the prerendered pages, and its navigation fallback is the shell.
+    So in a browser that already has the service worker, a signed-out `/` gets the shell. M25b makes the SPA's `/`
+    render the landing page for a signed-out visitor, instead of going to `/login`. The landing page should therefore
+    be a normal React page in the app.
+  - The share images, `SoftwareApplication`/`FAQPage` JSON-LD and `llms.txt`.
+  - The SEO tooling review is in `docs/research/SEO.md`.
 
 ### 21.3 FIRE calculator (D22, M27)
 - **Public `/fire`:** runs entirely in the browser; the inputs are never sent or stored. An SEO page.
@@ -2468,6 +2524,173 @@ encryption, and demo data only in every screenshot, image and post.
   (§8) and included in export and deletion (§12).
 - **References** (owner): velthian.com/fire.php, portfolio360.co.in/fire. M23 compares them with others and picks
   the best inputs and outputs. India-specific: inflation, step-up SIPs, the tax on withdrawals, EPF/PPF.
+
+Drafted in M27's first session from M23's recommendation (`docs/research/competitors/fire-calculators.md` §4), then
+decided by the owner on 2026-11-29 (decisions in bold).
+
+**Owner's decisions (2026-11-29):**
+- **The FIRE number is worked out year by year by default, with a "simple rule" switch.** The default adds up each
+  year's rising spending to the plan-until age. The switch uses a withdrawal-rate input instead (spend ÷ rate,
+  default 3.5%).
+- **Defaults with no published source:** healthcare inflation **8%**, education inflation **10%**, gold return
+  **10%**. Each is labelled as an assumption the user can change.
+- **Monte Carlo: yes, as an optional "Stress test" tab labelled illustrative,** with random returns (equity volatility
+  18%, debt 2%). Not bootstrapped from the Nifty TRI history (the niftyindices.com consent was still pending then; ✅ received 2026-12-01, so a bootstrap is now possible).
+- **Extras in M27: one-off goals and the share link.** Not in M27: tax on withdrawals, other income after FI, coast
+  and barista FIRE (see "Later").
+
+**One calculator module:** `web/src/lib/fire.ts`, pure TypeScript with no React and no I/O. The public page, the
+signed-in page and M25b's landing teaser all call it, so the maths is written and tested once. The main model is
+yearly and deterministic (fixed returns). Amounts are in rupees; "today's ₹" means deflated by general inflation.
+
+**Inputs** (basic mode shows 1–7; "More assumptions" shows the rest; every default has a one-line "why" with its
+source):
+
+| # | Input | Default | Source / note |
+|---|---|---|---|
+| 1 | Current age | 35 | |
+| 2 | Target FI age | 50 | |
+| 3 | Plan until age | 90 | freefincal plans for 40+ years in retirement |
+| 4 | Monthly household expenses today | ₹75,000 | hint: leave out EMIs that end before FI |
+| 5 | Invested today | ₹25 L | one field in basic mode, split by asset in advanced |
+| 6 | Monthly SIP | ₹40,000 | |
+| 7 | Yearly SIP step-up | 10% | Finnovate's comparison |
+| 8 | General inflation | 7% | freefincal "min 7–8%"; Velthian 6% |
+| 9 | Healthcare share of spending, and its inflation | 10% at 8% | owner's default (Velthian flags faster healthcare inflation) |
+| 10 | Return before FI, per asset | equity 11%, debt/FD 7%, EPF 8.25%, PPF 7.1%, gold 10% | EPF FY26 and PPF Q3 FY27 notified rates; gold is the owner's default |
+| 11 | Return after FI | 8% | Finnovate; ≈1% real at 7% inflation (freefincal: ≤2% real) |
+| 12 | Equity share after FI | 50% | freefincal: early retirees "never exceeded 50%"; Saraogi 40%. Used by the stress test |
+| 13 | Split of "invested today" | equity / debt / EPF / PPF / gold | advanced mode only |
+| 14 | EPF monthly contribution | ₹0 | employee + employer |
+| 15 | One-off goals (repeatable, max 10) | none | name, age, today's ₹, own inflation (education default 10%) |
+| 16 | Method | Year by year · Simple rule | the simple rule shows a withdrawal-rate input, default 3.5% (freefincal, Saraogi) |
+| 17 | Lifestyle | Lean 0.7× · Regular · Fat 1.5× | Velthian 0.75/1.5, Finnovate 0.6/1.5 |
+
+**Formulas** (year t counts from today; n = FI age − age; N = plan-until − age):
+- **Spending in year t:** `12 × E₀ × L × [(1 − h)(1 + i)ᵗ + h(1 + i_h)ᵗ]`, where E₀ is item 4, L the lifestyle factor,
+  h the healthcare share. A goal adds `amount × (1 + i_goal)ᵗ` in its year.
+- **Before FI (t < n):** each asset grows at its own rate. The SIP is paid monthly at the start of each month:
+  `SIP_t = S₀(1 + g)ᵗ`, and a year's SIPs are worth `SIP_t × Σ_{m=0..11} (1 + r)^{(12−m)/12}` at year end. New SIPs go
+  into equity and debt in the proportion of today's equity/debt split (all equity when both are zero). EPF gets its
+  contribution the same way. A goal before FI is taken from the corpus at the start of its year, from equity and
+  debt in proportion.
+- **At FI:** everything (EPF and PPF included) joins one drawdown portfolio that grows at the after-FI return.
+- **After FI (n ≤ t < N):** at the start of each year, withdraw that year's spending and goals, then grow the rest at
+  the after-FI return.
+- **FIRE number** (the corpus needed at FI age, future ₹):
+  - *Year by year (default):* the present value of the after-FI withdrawals,
+    `Σ_{t=n..N−1} (spend_t + goals_t) / (1 + r_post)^{t−n}` (Portfolio360/Finnovate maths). A golden test checks that
+    the after-FI loop started with exactly this corpus ends at zero.
+  - *Simple rule:* `spend_n ÷ w`, plus the present value of the goals after FI.
+  - Also shown in today's ₹ and as a multiple of today's yearly spending.
+- **Withdrawal-rate check:** first year's withdrawal ÷ FIRE number. Banded with freefincal's thresholds: under 3.5%
+  "likely enough", 3.5–4.5% "grey area", over 4.5% "likely not enough", in existing design-system colours. In simple
+  mode it is the input itself, so it is the input's band.
+- **Projected corpus at FI age** at your SIP and step-up → **gap or surplus** → **progress %** (today's invested ÷ the
+  FIRE number in today's ₹, as Velthian shows it).
+- **FI age at today's pace:** the earliest age at which the projected corpus covers the FIRE number for retiring at
+  that age. "Not before {plan-until}" if never.
+- **Money lasts until:** the age at which the after-FI loop, started with the projected corpus at the target FI age,
+  can't pay a full year. "Past {plan-until}" if it never runs out.
+- **Required SIP** to retire at the target age: bisection on S₀, once with your step-up and once flat (g = 0), shown
+  side by side. Zero when the corpus is already enough.
+- **Lean, Regular, Fat:** the FIRE number and FI age for each lifestyle factor, side by side.
+
+**Scenarios** (chips under the result, each showing its FI age and "money lasts until"): inflation +1%, returns −2%,
+and "bad first year" (−25% on the portfolio in the first year after FI). Signed in also: step-up 0%, 5% and 15%.
+
+**Stress test (Monte Carlo, optional tab, "illustrative"):**
+- 1,000 paths, from today to the plan-until age, retiring at the target FI age with your SIP and step-up.
+- Each year, equity and debt returns are drawn at random: log-normal, so that the middle path matches the fixed
+  model, `ln(1 + R) ~ N(ln(1 + r), σ)` with σ = 18% for equity and 2% for debt. EPF, PPF and gold keep their fixed
+  rates (said on the page). After FI the one portfolio's return is drawn the same way around the after-FI return,
+  with σ = √((q × 18%)² + ((1 − q) × 2%)²), q being item 12 (equity and debt independent, rebalanced each year).
+- A seeded random generator (so a share link and the tests give the same result), on the main thread: 1,000 × ~55
+  years is well under a frame.
+- Output: the chance the money lasts to the plan-until age, and a 10th / 50th / 90th percentile band chart.
+
+**Outputs on the page:** the FIRE number (future and today's ₹, multiple), FI age at today's pace and its year, gap and
+progress, required SIP (flat and stepped up), the withdrawal-rate band, money lasts until, Lean / Regular / Fat, a
+corpus chart (accumulation and drawdown against the target line; goals show as dips), a collapsible year-by-year
+table (age, SIP in, withdrawal, closing balance), the scenarios, the stress-test tab, and "What this assumes" / "What
+this doesn't cover" boxes. "Doesn't cover" includes tax on withdrawals, sequence risk (beyond the stress test), EPF
+before 5 years of service and PPF before maturity. "Approximate, not investment advice."
+
+**EPF tax ✅ verified (2026-11-29),** for the "doesn't cover" text and for a later tax layer:
+- Withdrawals after 5 years of continuous service are tax-free (s.10(12) of the 1961 Act, carried into the Income-tax
+  Act, 2025); before 5 years they're taxable.
+- Interest on employee contributions above ₹2.5 L a year (₹5 L with no employer share) is taxed every year since
+  FY2021-22, not at withdrawal.
+- Interest earned after leaving the job is taxable at slab (ITAT rulings); the account keeps earning until 58.
+- Sources: Business Today 2026-06-10, 2026-07-02, 2026-09-04; ClearTax.
+
+**Public `/fire`:**
+- Prerendered with M25a's layout, in `PUBLIC_PAGES` (sitemap, metadata) and in `PUBLIC_NAV`. The H1, intro, method
+  and FAQ text are in the HTML; the calculator hydrates.
+- Computed in the browser. Nothing is sent or stored: no API call carries the inputs, and no analytics event either.
+- **Share link:** "Copy link" puts the inputs in the URL **hash** (never sent to the server); opening the link fills
+  the form.
+- A "Use my real portfolio" call to action goes to `/login` (or to the signed-in page when the app knows the session).
+- `FAQPage` JSON-LD for its questions (what is FIRE, why 3.5% not 4%, what's the FIRE number, Lean/Fat, is it advice).
+
+**Signed in** (a fifth dashboard tab, "FIRE", at `/#fire`; not indexed):
+- **Pre-filled from data already in the browser** (snapshot + `/api/assets`; no new server reads of holdings):
+  - corpus by bucket: holdings' `asset_class` Equity, International and Stocks & bonds → equity; Hybrid → 65% equity /
+    35% debt; Debt → debt; Gold & silver and metals → gold; manual FD → debt; PPF → PPF; EPF → EPF (with its monthly
+    contribution);
+  - SIP: the sum of active SIPs, made monthly (weekly × 52/12, fortnightly × 26/12, quarterly ÷ 3);
+  - expenses, ages and goals are typed by the user.
+
+  Each pre-filled number shows its source and can be overridden.
+- **Combined or per member** (the member switch).
+- **Allocation note:** "your equity share is X%; the stress test assumes Y% after FI".
+- **Saved plan:** one per household. The user's inputs and overrides only (never a copy of holdings), sealed with the
+  household DEK, max 16 KB. `GET/PUT/DELETE /api/fire` through the tenant guard. In the account export and removed on
+  account deletion. Scenarios are not saved.
+
+**As built (M27, 2026-11-29):**
+- `web/src/lib/fire.ts` (the calculator), `fire-portfolio.ts` (signed-in prefill), `fire-content.ts` (FAQ and the
+  "not advice" line, pure for the prerender); screens in `components/fire-calculator.tsx`, the public page
+  `pages/fire.tsx`, the tab `components/fire-tab.tsx`. Worker: `lib/fire-plan.ts`, `routes/fire.ts`, migration
+  `app/0015_fire_plan.sql`; the plan is in the account export as `fire_plan`.
+- **Signed in, it's a dashboard tab, not a separate page,** so it reuses the snapshot, the manual assets and the member
+  switch already loaded (no new reads). The phone's bottom bar has five items.
+- The EPF contribution rises with the SIP step-up (it's a share of salary).
+- A goal before FI is taken from equity, debt and gold in proportion; what they can't cover is reported, not borrowed.
+- The basic "Invested today" field becomes the split by kind when a link or the portfolio has more than equity.
+- With the defaults: FIRE number ≈ 35× a year's spending (first-year withdrawal 2.9%, "likely enough"). `plan()` takes
+  ~7 ms and the 1,000-path stress test ~40 ms, so it runs after typing settles (`useDeferredValue`).
+- `PublicPage.jsonLd` adds a page's own structured data (`/fire`: FAQPage). The header's "FIRE calculator" link is on.
+- **Owner additions (2026-12-01):** (1) **Other assets**, up to 10, each with a name the user picks, its value today, a
+  fixed yearly return and an optional monthly addition (flat, no step-up). Before FI they grow at their own rate and
+  are sold for one-off costs in proportion with equity, debt and gold; at FI they join the one portfolio. "Returns −2%"
+  lowers their rates too; the stress test keeps them fixed. They're in the share link (`o0…o9`) and the saved plan.
+  (2) The **year-by-year table** is open by default and runs from today **until the money runs out**: past plan-until
+  while it lasts, up to age 110 (`plan().ledger`, `lastsTo`). Columns: age and calendar year, start, added, growth,
+  taken out, year end and year end in today's ₹; phones show age, taken out, year end and today's ₹.
+  (3) Other assets and one-off costs **collapse to one line** each (name and a short summary); a new one opens, one at
+  a time. (4) **"What if" rewritten for everyone,** following how retirement planners compare scenarios with a baseline
+  (ProjectionLab's Compare Mode, Empower's scenarios): "Your plan as it is" first, then each what-if in plain words
+  with the number behind it ("Prices rise faster: inflation of 8% instead of 7%"), grouped into "If things go worse"
+  and "If you change how fast your SIP grows". Two answers per row, "You could stop working at" and "If you stop at N,
+  money lasts", each with its change ("4 years later", "6 years less", "No change"). A step-up equal to the user's own
+  is left out.
+  (5) "Lean, regular or fat" is the first panel of the results (it sets the plan the rest shows), with each option's
+  monthly spending and "Free now" / "Not before N". The year table follows the app's table spacing (flush edges, the
+  same gap between equal columns, one line per row, a sticky header) and marks the phases with divider rows
+  ("Saving and investing", "Living off your money", "Past your plan", "Money runs out at N") instead of in-cell labels.
+  (6) Visual polish (unslop pass, design system v2 unchanged): the result card leads with one comparison, a bar of what
+  you'd have at the target age against the FIRE number, with the SIP needed, the first year's withdrawal and how long
+  the money lasts quieter below; rupee inputs show Indian grouping at rest (25,00,000); chart axes drop needless
+  decimals (₹21Cr) and the legend uses line swatches; "Lean, regular or fat" is a compact choice row.
+
+**Later (not in M27):**
+- tax on withdrawals (equity LTCG above ₹1.25 L, debt at slab, EPF/PPF tax-free; per-member exemptions when signed
+  in), using the EPF findings above;
+- other income after FI, coast and barista FIRE;
+- a dashboard card ("FI in 2041 · 34%") and the trend of the FI date over time;
+- saved scenarios side by side; a suggested step-up from real SIP history; a glide path; NPS;
+- a stress test bootstrapped from Nifty TRI history (the niftyindices.com consent now exists, 2026-12-01).
 
 ### 21.4 Benchmark score (D23, M28)
 - **0–100 per fund and stock**, against the category's index. Market data, the same for everyone, computed in the
@@ -2478,8 +2701,7 @@ Public market data only: a score is keyed by scheme code or ISIN and never says 
 
 **Owner's decisions (2026-11-27):**
 - **Index data: TRI from niftyindices.com.** ⚠️ Its terms of use forbid "systematic or automated data collection …
-  without our express written consent". **The owner is getting that consent**, and it's an M17 owner item. Until
-  then it runs on staging only. The source sits in one section of `worker/src/market/score.ts`, so a licensed feed
+  without our express written consent". ✅ **Consent received (owner, 2026-12-01)**, so it runs in production too. The source sits in one section of `worker/src/market/score.ts`, so a licensed feed
   can replace it.
 - **The formula: researched rather than invented** (owner: "do deep research about how other people are doing it").
   See "Score" below.
@@ -2769,8 +2991,7 @@ leaves the old unit count at the new adjusted price (§10.4.5 "Later").
     Re 1/- Per Share`, `Dividend - Rs 1.50 Per Share`, `Demerger`, `Scheme Of Arrangement …`, `Amalgamation`. A
     subject with several actions (`Bonus 1:1/Dividend- Rs 2 Per Share`) is split on `/`. Spacing and spelling vary
     (`RsN/-`, `Arangement`), so the parser is tolerant. Anything it can't read is stored as `other` and never applied.
-  - ⚠️ **Terms:** NSE's website terms for automated use aren't checked yet. Like Upstox (§10.4.5), this is an M17
-    owner item: NSE's written OK, or a licensed feed. The source sits in one section of `worker/src/market/corp.ts`.
+  - ✅ **Terms:** NSE's OK for automated use received (owner, 2026-12-01), so it runs in production too. The source sits in one section of `worker/src/market/corp.ts`.
   - **NSE only.** A BSE-only share gets no automatic adjustment. It keeps M20's ±20% jump flag in daily returns and
     shows "Corporate actions aren't tracked for this share".
 - **Job** (`pf-market` queue, on the 07:00 IST nav-ingest cron): fetch the last 30 days of actions each night, and

@@ -1,4 +1,4 @@
-import { ArrowLeftRightIcon, LayoutGridIcon, LightbulbIcon, WalletIcon } from "lucide-react"
+import { ArrowLeftRightIcon, FlameIcon, LayoutGridIcon, LightbulbIcon, WalletIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Segmented } from "@/components/ui/segmented"
@@ -11,6 +11,8 @@ export const TABS = [
   { id: "assets", label: "Assets", short: "Assets", Icon: WalletIcon },
   { id: "transactions", label: "Transactions", short: "Activity", Icon: ArrowLeftRightIcon },
   { id: "insights", label: "Insights", short: "Insights", Icon: LightbulbIcon },
+  // M27: the FIRE calculator on the family's real numbers (plan §21.3)
+  { id: "fire", label: "FIRE", short: "FIRE", Icon: FlameIcon },
 ] as const
 export type TabId = (typeof TABS)[number]["id"]
 
@@ -68,7 +70,7 @@ export function BottomNav({ tab, onChange }: { tab: TabId; onChange: (t: TabId) 
       aria-label="Sections"
       className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4">
+      <div className="mx-auto grid max-w-md grid-cols-5">
         {TABS.map(({ id, short, Icon }) => {
           const on = id === tab
           return (

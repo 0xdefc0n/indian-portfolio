@@ -5,10 +5,12 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    // Not in the build-time prerender (`vite build --ssr`, plan §21.2): one service worker, from the browser build.
+    !isSsrBuild &&
     // Installable app (plan §13A.1). The service worker precaches the app shell only; /api/* is never cached, so no
     // portfolio data ever lands in Cache Storage (phones get shared and lost, and DPDP applies).
     VitePWA({
@@ -31,6 +33,7 @@ export default defineConfig({
     alias: {
       '@manual-assets': path.resolve(__dirname, '../worker/src/lib/manual-assets.ts'),
       '@': path.resolve(__dirname, './src'),
+      ...(isSsrBuild && { 'virtual:pwa-register/react': path.resolve(__dirname, './src/ssr/pwa-register.ts') }),
     },
   },
   // /api goes to the Worker (`cd worker && npm run dev`). Until M10 the old local app can still be used with
@@ -40,4 +43,4 @@ export default defineConfig({
     fs: { allow: [__dirname, path.resolve(__dirname, '../worker/src/lib')] },
   },
   test: { include: ['src/**/*.test.ts'], environment: 'node' },
-})
+}))

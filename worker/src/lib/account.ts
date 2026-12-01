@@ -20,6 +20,7 @@ import { shredHousehold } from './household'
 import { assetFieldKey } from './assets'
 import { type Asset, assetName, isMetalType, RATES, type RateTable, todayIst, valueAsset } from './manual-assets'
 import { readMetalRates } from '../market/metals'
+import { firePlanKey } from './fire-plan'
 import { fieldKey } from './members'
 import { sipFieldKey } from './sip-overrides'
 
@@ -115,7 +116,7 @@ export async function exportAccount(
 ): Promise<ReadableStream<Uint8Array>> {
   const db = env.DB
   const { userId, householdId } = who
-  const [user, accounts, sessions, consents, household, members, statements, sips, jobs, pending, audit, assets, tradebooks, costs, brokerHoldings] = await db.batch<Row>([
+  const [user, accounts, sessions, consents, household, members, statements, sips, jobs, pending, audit, assets, tradebooks, costs, brokerHoldings, firePlan] = await db.batch<Row>([
     db.prepare('SELECT id, name, email, "emailVerified" AS email_verified, image, "createdAt" AS created_at FROM user WHERE id = ?1').bind(userId),
     db.prepare('SELECT "providerId" AS provider, "createdAt" AS created_at FROM account WHERE "userId" = ?1 ORDER BY "createdAt"').bind(userId),
     db
@@ -146,6 +147,7 @@ export async function exportAccount(
     db
       .prepare('SELECT id, member_id, broker, as_of, holdings_count, parser_version, created_at, blob_key FROM broker_holding WHERE household_id = ?1 ORDER BY created_at')
       .bind(householdId),
+    db.prepare('SELECT plan_enc, updated_at FROM fire_plan WHERE household_id = ?1').bind(householdId),
   ])
   const h = household?.results[0] as { id: string; created_at: number; last_active_at: number; dek_wrapped: Bytes; kek_version: number } | undefined
   const u = user?.results[0]
@@ -226,6 +228,12 @@ export async function exportAccount(
         return { member_id: c.member_id, isin: v.isin ?? null, average_price: v.avg_price ?? null, since: v.since ?? null, updated_at: iso(c.updated_at as number) }
       }),
     ),
+    // The FIRE calculator's saved plan (M27): the inputs as saved.
+    fire_plan: await (async () => {
+      const f = firePlan?.results[0]
+      if (!f) return null
+      return { plan: JSON.parse((await open(firePlanKey(householdId), f.plan_enc)) ?? 'null'), updated_at: iso(f.updated_at as number) }
+    })(),
     uploads: (jobs?.results ?? []).map((j) => ({
       id: j.id,
       member_id: j.member_id ?? null,

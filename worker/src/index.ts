@@ -1,10 +1,11 @@
 // PocketFolio Worker (plan §4). Static assets (web/dist, SPA fallback) are served by the platform;
-// only /api/* reaches this code (assets.run_worker_first in wrangler.jsonc).
+// only /api/*, "/" and /landing reach this code (assets.run_worker_first in wrangler.jsonc).
 import { Hono } from 'hono'
 import { CLEANUP_CRON, cleanup } from './lib/cleanup'
 import { consentFromDb, NOTICE_VERSION } from './lib/consent'
 import { LINKED_NOTICE_SQL, NEW_DEVICE_MS, parseLinkedNotice } from './lib/devices'
 import { handleEmailBatch, type EmailJob } from './lib/email'
+import { LANDING_PATH, landingRedirect, serveHome } from './lib/home'
 import { withEngine } from './lib/engine-client'
 import { ApiError } from './lib/errors'
 import { handleParseBatch, type ParseMessage, TMP_SWEEP_CRON, tmpSweep } from './lib/jobs'
@@ -19,6 +20,7 @@ import { accountRoutes } from './routes/account'
 import { assetRoutes } from './routes/assets'
 import { authRoutes } from './routes/auth'
 import { deviceRoutes } from './routes/devices'
+import { fireRoutes } from './routes/fire'
 import { jobRoutes } from './routes/jobs'
 import { marketRoutes } from './routes/market'
 import { memberRoutes } from './routes/members'
@@ -106,6 +108,7 @@ app.route('/', portfolioRoutes)
 app.route('/', sipRoutes)
 app.route('/', assetRoutes)
 app.route('/', tradebookRoutes)
+app.route('/', fireRoutes)
 app.route('/', metricRoutes)
 
 app.notFound((c) => c.json({ ok: false, code: 'not_found' }, 404))
@@ -129,7 +132,12 @@ class EngineUnavailable extends Error {
 }
 
 export default {
-  fetch: app.fetch,
+  fetch(req, env, ctx) {
+    const { pathname } = new URL(req.url)
+    if (pathname === '/') return serveHome(req, env) // signed in → the app, otherwise the landing page (plan §21.2)
+    if (pathname === LANDING_PATH) return landingRedirect(req)
+    return app.fetch(req, env, ctx)
+  },
 
   // Dispatch on event.cron (wrangler.jsonc triggers).
   async scheduled(controller, env, ctx) {

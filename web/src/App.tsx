@@ -11,6 +11,7 @@ import { AssetsView } from "@/components/assets-view"
 import { AllocationDonut } from "@/components/allocation-donut"
 import { type AssetClass, AssetClasses, FamilyCard, type FamilyRow } from "@/components/family"
 import { type AssetKind, holdingKind } from "@/lib/asset-kind"
+import { FireTab } from "@/components/fire-tab"
 import { BottomNav, type TabId, TabNav, useTab } from "@/components/tab-nav"
 import { TransactionsView } from "@/components/transactions-view"
 import { AllocationBreakdown, BenchmarkComparison, FundPerformance, FundReturns, MoneyFlow, UpsAndDowns } from "@/components/insights"
@@ -720,6 +721,21 @@ export default function App({ me }: { me: Me }) {
                     </Panel>
                   </div>
                 )}
+              </>
+            )}
+
+            {tab === "fire" && (
+              <>
+                <PageTitle
+                  title="FIRE plan"
+                  detail="When your family could stop depending on a salary, worked out from what you hold today."
+                />
+                <FireTab
+                  holdings={view.allHoldings}
+                  manual={view.manual}
+                  sips={view.sips}
+                  whose={who === EVERYONE ? (multi ? "the family's" : "your") : `${view.members[0]?.name.split(" ")[0] ?? "this member"}'s`}
+                />
               </>
             )}
 

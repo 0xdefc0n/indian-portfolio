@@ -11,3 +11,4 @@ export const SettingsPage = lazy(() => import("./settings").then((m) => ({ defau
 export const PrivacyPage = lazy(() => import("./legal").then((m) => ({ default: m.PrivacyPage })))
 export const TermsPage = lazy(() => import("./legal").then((m) => ({ default: m.TermsPage })))
 export const SecurityPage = lazy(() => import("./legal").then((m) => ({ default: m.SecurityPage })))
+export const FirePage = lazy(() => import("./fire").then((m) => ({ default: m.FirePage })))
