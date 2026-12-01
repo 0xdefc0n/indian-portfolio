@@ -2516,6 +2516,32 @@ encryption, and demo data only in every screenshot, image and post.
   - The share images, `SoftwareApplication`/`FAQPage` JSON-LD and `llms.txt`.
   - The SEO tooling review is in `docs/research/SEO.md`.
 
+**As built (M26, blog):**
+- **Owner's decisions (2026-12-01):** draft all 8 posts from M23's list; the byline is "the PocketFolio team" (the
+  Article's author is the `Organization`), no personal name.
+- **Posts are Markdown** in `web/content/blog/<slug>.md` (how to write one: `web/content/blog/README.md`). Front matter:
+  `title`, `description`, `date`, `updated`, `draft`, `tags`. A malformed post fails the build.
+- **The build step** is a Vite plugin (`web/blog-plugin.ts`, pure parts in `web/src/lib/blog-source.ts`, using
+  `marked` at build time only):
+  - `virtual:blog` holds the included posts' metadata and one lazy loader per post;
+  - `virtual:blog-post/<slug>` is the post's compiled HTML, in its own chunk.
+  - Raw HTML in a post is dropped. Headings get ids. Tables scroll sideways on a phone.
+- **Drafts never reach a build.** Only the `vite` dev server includes them, with a "Draft" note, so the owner can read
+  them in the real page (`cd web && npm run dev` → `/blog`). A build, and the tests, leave them out of everything: no
+  page, chunk, sitemap entry, feed item or card. A link from a published post to a draft turns into plain text.
+  `src/prerender.test.ts` scans every shipped text file for each draft's slug, title and description.
+- **Pages:** `/blog` (cards, newest first) and `/blog/<slug>`, both in `PUBLIC_PAGES`, so they're prerendered
+  (`dist/blog.html`, `dist/blog/<slug>.html`) and in the sitemap with `<lastmod>`. They exist only once a post is
+  published; until then the header's Blog link stays off. A post page has the byline, date and reading time, the
+  "not investment, tax or legal advice" note, a call to action to `/login` and up to three related posts (most shared
+  tags, then newest).
+- **Metadata:** `og:type` article with published and modified times; `Article` and `BreadcrumbList` JSON-LD;
+  `CollectionPage` with an `ItemList` on `/blog`; an RSS 2.0 feed at `/blog/feed.xml`, linked from every blog page.
+- **For M25b:** `LatestPosts` in `web/src/components/blog-cards.tsx` is the landing page's "From the blog" section. It
+  renders nothing until a post is published.
+- The service worker doesn't precache the blog's HTML (its navigation fallback is the app shell, which renders posts
+  itself).
+
 ### 21.3 FIRE calculator (D22, M27)
 - **Public `/fire`:** runs entirely in the browser; the inputs are never sent or stored. An SEO page.
 - **Signed in:** reads the corpus, SIPs and allocation from the snapshot (and manual assets) for a personal gap

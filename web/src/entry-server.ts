@@ -5,7 +5,7 @@ import { prerender } from "react-dom/static"
 
 import { Root } from "@/root"
 
-export { headTags, PUBLIC_PAGES, robotsTxt, sitemapXml } from "@/lib/seo"
+export { headTags, PUBLIC_PAGES, robotsTxt, rssXml, sitemapXml } from "@/lib/seo"
 
 /** The HTML that goes inside #root for `path`. Waits for the lazy page chunks, so the result is the whole page. */
 export async function render(path: string): Promise<string> {

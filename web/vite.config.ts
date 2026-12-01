@@ -5,10 +5,14 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+import { blog } from './blog-plugin.ts'
+
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    // Blog posts from web/content/blog/*.md (plan §21.2, M26). Drafts only in the dev server, never in a build.
+    blog({ dir: path.resolve(__dirname, 'content/blog') }),
     // Not in the build-time prerender (`vite build --ssr`, plan §21.2): one service worker, from the browser build.
     !isSsrBuild &&
     // Installable app (plan §13A.1). The service worker precaches the app shell only; /api/* is never cached, so no
@@ -19,7 +23,9 @@ export default defineConfig(({ isSsrBuild }) => ({
       manifest: false, // public/manifest.webmanifest is hand-written
       workbox: {
         globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico}'],
-        globIgnores: ['screens/**'], // install-dialog screenshots: fetched only by the browser's install UI
+        // screens/: install-dialog screenshots, fetched only by the browser's install UI. blog/: prerendered posts; the
+        // service worker answers navigations with the app shell anyway, which renders the post itself.
+        globIgnores: ['screens/**', 'blog/**', 'blog.html'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
