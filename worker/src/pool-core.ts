@@ -20,6 +20,11 @@ export const WARM_MS = 60_000
 export const WAITER_TTL_MS = 5 * 60_000
 /** Weight of the newest job in the moving average of job time. */
 export const AVG_ALPHA = 0.2
+/** The ETA's drain rate comes from the last this-many queued callers that got a slot, if the newest is this recent. */
+export const DRAIN_SAMPLES = 50
+export const DRAIN_FRESH_MS = 2 * 60_000
+/** A queued job only learns a slot is free when its message comes back (lib/jobs.ts waitDelay: 5 s at least). */
+export const REASK_S = 5
 
 export interface Lease {
   id: string
@@ -40,6 +45,8 @@ export interface ClassState {
   seq: number
   /** Live waiters: ticket → expiry (ms). */
   waiters: Record<string, number>
+  /** When the last queued (ticketed) callers got a slot, oldest first (M16: the ETA's measured drain rate). */
+  drained?: number[]
 }
 
 export type PoolState = Record<EngineClass, ClassState>
@@ -141,7 +148,10 @@ export class PoolCore {
       const lease: Lease = { id: this.newId(), expiresAt: now + ENGINE_CLASSES[cls].leaseMs }
       slot.lease = lease
       slot.lastUsed = now
-      if (opts.ticket !== undefined) delete st.waiters[String(opts.ticket)]
+      if (opts.ticket !== undefined) {
+        delete st.waiters[String(opts.ticket)]
+        st.drained = [...(st.drained ?? []), now].slice(-DRAIN_SAMPLES)
+      }
       return { ok: true, lease_id: lease.id, name: slotName(cls, index), expires_at: lease.expiresAt, warm }
     }
 
@@ -161,7 +171,7 @@ export class PoolCore {
       st.waiters[String(ticket)] = now + WAITER_TTL_MS
     }
     const ahead = this.ahead(st, ticket)
-    return { ok: false, code: 'busy', queued_ahead: ahead, eta_s: this.eta(cls, ahead), ...(ticket ? { ticket } : {}) }
+    return { ok: false, code: 'busy', queued_ahead: ahead, eta_s: this.eta(cls, ahead, now), ...(ticket ? { ticket } : {}) }
   }
 
   /** Where these tickets stand now (for GET /api/jobs). Read-only: it doesn't renew or register a waiter. */
@@ -170,7 +180,7 @@ export class PoolCore {
     this.expire(st, now)
     return tickets.map((ticket) => {
       const ahead = this.ahead(st, ticket)
-      return { ticket, queued_ahead: ahead, eta_s: this.eta(cls, ahead) }
+      return { ticket, queued_ahead: ahead, eta_s: this.eta(cls, ahead, now) }
     })
   }
 
@@ -226,13 +236,24 @@ export class PoolCore {
   }
 
   /**
-   * Seconds until a caller with `ahead` waiters in front of it gets a slot: every slot is busy, so it waits for
-   * `ahead / cap` full rounds plus the current one. The load test (M16) checks this is within ±50%.
+   * Seconds until a caller with `ahead` waiters in front of it gets a slot. From the slots: every slot is busy, so it
+   * waits for `ahead / cap` full rounds plus the current one. But queued jobs only get slots as fast as their queue
+   * messages come back, which can be far slower (M16 load test: the queue drained at ~4/s with 60 slots free, and
+   * this formula alone was 13–40× too short). So when queued callers have been getting slots recently, the ETA is at
+   * least `ahead` at that measured rate, plus one re-ask.
    */
-  private eta(cls: EngineClass, ahead: number): number {
+  private eta(cls: EngineClass, ahead: number, now: number): number {
+    const st = this.state[cls]
     const cap = Math.max(this.caps[cls], 1)
     const rounds = Math.floor(ahead / cap) + 1
-    return Math.max(1, Math.ceil((rounds * this.state[cls].avgMs) / 1000))
+    const fromSlots = (rounds * st.avgMs) / 1000
+    const d = st.drained ?? []
+    let fromDrain = 0
+    if (d.length >= 5 && now - d.at(-1)! < DRAIN_FRESH_MS) {
+      const perSecond = (d.length - 1) / Math.max(1, (d.at(-1)! - d[0]!) / 1000)
+      fromDrain = (ahead + 1) / perSecond + REASK_S
+    }
+    return Math.max(1, Math.ceil(Math.max(fromSlots, fromDrain)))
   }
 
   /** Lowest-numbered free slot that is still warm, else the lowest-numbered free slot ("fill first"). */

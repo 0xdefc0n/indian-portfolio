@@ -180,6 +180,40 @@ describe('busy, queue position and ETA', () => {
   })
 })
 
+describe('ETA from the measured queue drain (M16)', () => {
+  it('when queued jobs have been getting slots slower than the slots allow, the ETA follows that rate plus a re-ask', () => {
+    // Queued jobs got a slot every 250 ms (4 a second).
+    const q = pool({ fast: 1, batch: 1 })
+    let holder = leased(q.acquire({ cls: 'fast' }, T0))
+    const waiters = Array.from({ length: 30 }, () => busy(q.acquire({ cls: 'fast', wait: true }, T0)))
+    for (let i = 0; i < 10; i++) {
+      const t = T0 + (i + 1) * 250
+      q.release(holder.lease_id, { duration_ms: 2000, ok: true }, t)
+      holder = leased(q.acquire({ cls: 'fast', wait: true, ticket: waiters[i]!.ticket }, t))
+    }
+    const now = T0 + 11 * 250
+    // 20 still ahead of a new waiter: from the slots, 21 rounds × 2 s = 42 s; from the drain, 21 / 4 per s + 5 = 10.25.
+    // One slot is the slow side here, so the slot formula wins.
+    expect(busy(q.acquire({ cls: 'fast', wait: true }, now)).eta_s).toBe(42)
+
+    // Many slots (the M16 staging case): the slot formula says 2 s, the measured drain says far longer.
+    const m = pool({ fast: 60, batch: 1 })
+    const hold = Array.from({ length: 60 }, () => leased(m.acquire({ cls: 'fast' }, T0)))
+    const queued = Array.from({ length: 40 }, () => busy(m.acquire({ cls: 'fast', wait: true }, T0)))
+    for (let i = 0; i < 10; i++) {
+      const t = T0 + (i + 1) * 250
+      m.release(hold[i]!.lease_id, { duration_ms: 2000, ok: true }, t)
+      leased(m.acquire({ cls: 'fast', wait: true, ticket: queued[i]!.ticket }, t))
+    }
+    const late = busy(m.acquire({ cls: 'fast', wait: true }, now))
+    expect(late.queued_ahead).toBe(30)
+    // drain: 9 intervals over 2.25 s = 4 per second → (30 + 1) / 4 + 5 = 12.75 → 13 s (the slots alone said 2 s)
+    expect(late.eta_s).toBe(13)
+    // Two minutes without a queued job getting a slot: the old rate no longer counts.
+    expect(m.positions('fast', [late.ticket!], now + 2 * 60_000 + 1)[0]!.eta_s).toBe(2)
+  })
+})
+
 describe('queued jobs keep their place (M8)', () => {
   it('a ticket asked again after the waiter TTL is re-registered at the same number, not sent to the back', () => {
     const p = pool({ fast: 1, batch: 1 })
