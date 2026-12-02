@@ -10,6 +10,11 @@ export const INACTIVITY_MS = 60_000
 /** Cold start budget: image pull + Python import of the parsers. */
 const READY_TIMEOUT_MS = 60_000
 const READY_POLL_MS = 250
+/** A container the runtime calls running must answer /health this fast, or it is replaced (M17). */
+const PROBE_TIMEOUT_MS = 5_000
+/** Each start step other than the readiness wait (outbound routes, inactivity timeout). */
+const STEP_TIMEOUT_MS = 10_000
+const DESTROY_TIMEOUT_MS = 10_000
 
 type InstanceType = NonNullable<ContainerStartupOptions['instance']>
 
@@ -25,6 +30,12 @@ abstract class EngineContainer extends DurableObject<Env> {
   }
   protected async routeOutbound(_container: Container): Promise<void> {}
   private starting: Promise<void> | null = null
+  /**
+   * Whether this object instance has seen the engine answer (its own start, or a health probe). A container that the
+   * runtime reports as running when this object wakes isn't trusted until it answers: M17's first production rebuilds
+   * hung for minutes on such a container and never recovered on their own.
+   */
+  private verified = false
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -38,8 +49,8 @@ abstract class EngineContainer extends DurableObject<Env> {
    */
   override async fetch(request: Request): Promise<Response> {
     const container = this.container()
-    if (!container.running) {
-      this.starting ??= this.start(container).finally(() => {
+    if (!this.starting && (!container.running || !this.verified)) {
+      this.starting = this.ensureRunning(container).finally(() => {
         this.starting = null
       })
     }
@@ -61,7 +72,43 @@ abstract class EngineContainer extends DurableObject<Env> {
     return container
   }
 
-  private async start(container: Container): Promise<void> {
+  /**
+   * A running container this instance hasn't verified must answer /health within PROBE_TIMEOUT_MS, else it is
+   * destroyed and started again. Then the start itself: every step has a deadline, so a hung step fails with its name
+   * (and an `engine_start_failed` log line) instead of holding every later request of this object.
+   */
+  private async ensureRunning(container: Container): Promise<void> {
+    const cls = this.constructor.name
+    if (container.running) {
+      if (await probe(container)) {
+        this.verified = true
+        return
+      }
+      console.warn('engine_reset', { cls, reason: 'running_but_unresponsive' })
+      await withDeadline(container.destroy(), DESTROY_TIMEOUT_MS, 'destroy').catch(() => undefined)
+    }
+    const t0 = Date.now()
+    let phase = 'start'
+    try {
+      phase = 'start'
+      this.startContainer(container)
+      phase = 'route_outbound'
+      await withDeadline(this.routeOutbound(container), STEP_TIMEOUT_MS, phase)
+      phase = 'inactivity_timeout'
+      await withDeadline(container.setInactivityTimeout(INACTIVITY_MS), STEP_TIMEOUT_MS, phase)
+      phase = 'ready'
+      await waitUntilReady(container, t0 + READY_TIMEOUT_MS)
+      this.verified = true
+      console.log('engine_started', { cls, ms: Date.now() - t0 })
+    } catch (err) {
+      console.error('engine_start_failed', { cls, phase, ms: Date.now() - t0, error: (err as Error).name })
+      // Leave nothing half-started behind: the next request starts from scratch.
+      if (container.running) await withDeadline(container.destroy(), DESTROY_TIMEOUT_MS, 'destroy').catch(() => undefined)
+      throw err instanceof EngineStartError ? err : new EngineStartError(`engine start failed at ${phase}`)
+    }
+  }
+
+  private startContainer(container: Container): void {
     if (!this.env.ENGINE_SHARED_SECRET) throw new EngineStartError('ENGINE_SHARED_SECRET is not set')
     const image = container.images.engine
     if (!image) throw new EngineStartError('image "engine" missing from wrangler.jsonc containers[].images')
@@ -73,23 +120,37 @@ abstract class EngineContainer extends DurableObject<Env> {
       enableInternet: false,
       env: { ENGINE_SHARED_SECRET: this.env.ENGINE_SHARED_SECRET, ...this.containerEnv() },
     })
-    await this.routeOutbound(container)
-    await container.setInactivityTimeout(INACTIVITY_MS)
-    await waitUntilReady(container)
   }
 }
 
-async function waitUntilReady(container: Container): Promise<void> {
-  const deadline = Date.now() + READY_TIMEOUT_MS
-  const port = container.getTcpPort(ENGINE_PORT)
+/** One /health call with a short deadline: true if the engine answered 2xx. */
+async function probe(container: Container): Promise<boolean> {
+  try {
+    const res = await withDeadline(container.getTcpPort(ENGINE_PORT).fetch('http://engine/health'), PROBE_TIMEOUT_MS, 'probe')
+    await res.body?.cancel()
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/** `p`, or an EngineStartError naming `phase` once `ms` have passed. */
+async function withDeadline<T>(p: Promise<T>, ms: number, phase: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new EngineStartError(`${phase} took longer than ${ms} ms`)), ms)
+  })
+  try {
+    return await Promise.race([p, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function waitUntilReady(container: Container, deadline: number): Promise<void> {
   for (;;) {
-    try {
-      const res = await port.fetch('http://engine/health')
-      await res.body?.cancel()
-      if (res.ok) return
-    } catch {
-      // not listening yet
-    }
+    // A poll that hangs counts as "not listening yet" (probe has its own short deadline).
+    if (await probe(container)) return
     if (!container.running) throw new EngineStartError('engine container exited during start')
     if (Date.now() > deadline) throw new EngineStartError('engine did not become ready in time')
     await scheduler.wait(READY_POLL_MS)
