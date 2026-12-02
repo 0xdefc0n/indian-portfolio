@@ -12,7 +12,7 @@ const READY_TIMEOUT_MS = 60_000
 const READY_POLL_MS = 250
 /** A container the runtime calls running must answer /health this fast, or it is replaced (M17). */
 const PROBE_TIMEOUT_MS = 5_000
-/** Each start step other than the readiness wait (outbound routes, inactivity timeout). */
+/** Setting the inactivity timeout (the outbound routes and the readiness wait share READY_TIMEOUT_MS). */
 const STEP_TIMEOUT_MS = 10_000
 const DESTROY_TIMEOUT_MS = 10_000
 
@@ -92,8 +92,10 @@ abstract class EngineContainer extends DurableObject<Env> {
     try {
       phase = 'start'
       this.startContainer(container)
+      // Waits for the container to be provisioned (image pull on a cold host: 10-20 s in production, M17), so it gets
+      // the whole start budget, not a step's.
       phase = 'route_outbound'
-      await withDeadline(this.routeOutbound(container), STEP_TIMEOUT_MS, phase)
+      await withDeadline(this.routeOutbound(container), Math.max(1, t0 + READY_TIMEOUT_MS - Date.now()), phase)
       phase = 'inactivity_timeout'
       await withDeadline(container.setInactivityTimeout(INACTIVITY_MS), STEP_TIMEOUT_MS, phase)
       phase = 'ready'
