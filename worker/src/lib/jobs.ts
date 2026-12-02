@@ -168,25 +168,31 @@ const JOB_COLUMNS = `id, household_id, user_id, member_id, pan_hmac, pending_pan
 
 export type JobOutcome = { outcome: string; requeue?: number }
 
-/** pf-parse consumer (max_batch_size 1). Each message is acked once handled; a slot wait sends a fresh, delayed one. */
+/**
+ * pf-parse consumer. Each message is acked once handled; a slot wait sends a fresh, delayed one. The messages of a
+ * batch (max_batch_size 10) run in parallel: most of a job is waiting on the engine container, and Queues kept this
+ * consumer at concurrency 1 in the M16 load test, so one-at-a-time left most engine slots idle.
+ */
 export async function handleParseBatch(batch: MessageBatch<ParseMessage>, env: Env): Promise<void> {
-  for (const msg of batch.messages) {
-    const jobId = msg.body?.job_id
-    if (!isUuid(jobId)) {
-      msg.ack()
-      continue
-    }
-    try {
-      const next = await runParseJob(env, jobId)
-      // A new message rather than msg.retry(): retries count toward max_retries (then the DLQ), and a long wait
-      // for a slot isn't a failure.
-      if (next.requeue !== undefined) await parseQueue.send(env, { job_id: jobId }, next.requeue)
-      msg.ack()
-    } catch (err) {
-      await noteD1Error(env, err, 'parse')
-      console.error('parse_job_error', (err as Error).name)
-      msg.retry({ delaySeconds: 30 })
-    }
+  await Promise.all(batch.messages.map((msg) => handleParseMessage(msg, env)))
+}
+
+async function handleParseMessage(msg: Message<ParseMessage>, env: Env): Promise<void> {
+  const jobId = msg.body?.job_id
+  if (!isUuid(jobId)) {
+    msg.ack()
+    return
+  }
+  try {
+    const next = await runParseJob(env, jobId)
+    // A new message rather than msg.retry(): retries count toward max_retries (then the DLQ), and a long wait
+    // for a slot isn't a failure.
+    if (next.requeue !== undefined) await parseQueue.send(env, { job_id: jobId }, next.requeue)
+    msg.ack()
+  } catch (err) {
+    await noteD1Error(env, err, 'parse')
+    console.error('parse_job_error', (err as Error).name)
+    msg.retry({ delaySeconds: 30 })
   }
 }
 

@@ -33,7 +33,7 @@
     ],
     // max_concurrency of pf-parse / pf-rebuild must equal ENGINE_FAST_MAX / ENGINE_BATCH_MAX (§14).
     "consumers": [
-      { "queue": "pf-parse", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq" },
+      { "queue": "pf-parse", "max_batch_size": 10, "max_batch_timeout": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq" },
       { "queue": "pf-rebuild", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
       { "queue": "pf-market", "max_batch_size": 10, "max_concurrency": 4, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
       { "queue": "pf-email", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
@@ -115,7 +115,7 @@
           { "binding": "Q_EMAIL", "queue": "pf-email-staging" }
         ],
         "consumers": [
-          { "queue": "pf-parse-staging", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq-staging" },
+          { "queue": "pf-parse-staging", "max_batch_size": 10, "max_batch_timeout": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq-staging" },
           { "queue": "pf-rebuild-staging", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 5, "dead_letter_queue": "pf-dlq-staging" },
           { "queue": "pf-market-staging", "max_batch_size": 10, "max_concurrency": 4, "max_retries": 5, "dead_letter_queue": "pf-dlq-staging" },
           { "queue": "pf-email-staging", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq-staging" },
@@ -172,7 +172,7 @@
           { "binding": "Q_EMAIL", "queue": "pf-email" }
         ],
         "consumers": [
-          { "queue": "pf-parse", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq" },
+          { "queue": "pf-parse", "max_batch_size": 10, "max_batch_timeout": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq" },
           { "queue": "pf-rebuild", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
           { "queue": "pf-market", "max_batch_size": 10, "max_concurrency": 4, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
           { "queue": "pf-email", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq" },

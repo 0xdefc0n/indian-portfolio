@@ -9,7 +9,8 @@
 //                                      follows every queued upload (GET /api/jobs/:id, honouring Retry-After) to the end
 //   upload  --users N [--from K]       the same uploads with no timing (seeds households for the nightly test)
 //   nightly [--spread 1800]            runs the prebuild now and watches every synthetic household rebuild
-//   poll    --users N [--seconds 120]  N clients poll /api/portfolio/status, honouring Retry-After
+//   poll    --users N [--seconds 120]  N clients poll /api/portfolio/status every 2 s (a stress test, harsher than the app)
+//   poll-spa --users N                 every dashboard due at once; N clients poll exactly as the app does (§16)
 //   cleanup                            deletes every synthetic account (and everything in it)
 //
 // Options: --state <file> (default: the scratchpad-free ./.loadtest-state.local.json, git-ignored by *.local.*),
@@ -329,6 +330,58 @@ async function poll() {
   console.log(`${r429 === 0 && r5xx === 0 ? 'ok  ' : 'FAIL'} no 429 and no 5xx`)
 }
 
+/**
+ * §16 "Polling", as the app really polls: every synthetic household's dashboard is made due at once (prebuild with
+ * no spread, inputs stale), then each client runs web/src/lib/api.ts waitForPortfolio(): GET /api/portfolio/status,
+ * stop when neither building nor pending, else wait max(backoff, Retry-After) capped at 15 s, backoff 2 s × 1.5,
+ * give up after 90 s.
+ */
+async function pollSpa() {
+  const n = opt('users', 10)
+  const state = loadState()
+  const users = Object.values(state.users).slice(0, n)
+  const pre = await api('/api/test/load/prebuild', { body: { spread_s: 0, stale: true } })
+  if (pre.status !== 200) throw new Error(`prebuild ${pre.status}`)
+  console.log(`poll-spa: prebuild made ${pre.body?.households} dashboards due at once; ${users.length} clients wait like the app`)
+  const t0 = Date.now()
+  let r429 = 0
+  let r5xx = 0
+  let ready = 0
+  const lat: number[] = []
+  const readyAfter: number[] = []
+  const perClient: number[] = []
+  await Promise.all(
+    users.map(async (u, i) => {
+      await sleep((i / users.length) * 1000) // the dashboards open within a second of each other
+      const start = Date.now()
+      let wait = 2
+      let calls = 0
+      while (Date.now() - start < 90_000) {
+        const r = await api('/api/portfolio/status', { jar: u.jar })
+        calls++
+        lat.push(r.ms)
+        if (r.status === 429) r429++
+        if (r.status >= 500) r5xx++
+        if (r.status === 200 && !r.body?.building && !r.body?.pending) {
+          ready++
+          readyAfter.push(Date.now() - start)
+          break
+        }
+        const after = Number(r.headers.get('retry-after') ?? 0)
+        await sleep(1000 * Math.min(15, Math.max(wait, after)))
+        wait = Math.min(15, wait * 1.5)
+      }
+      perClient.push(calls)
+    }),
+  )
+  const took = (Date.now() - t0) / 1000
+  console.log(`poll-spa: ${stats.requests} requests in ${took.toFixed(0)} s (${(stats.requests / took).toFixed(0)}/s average), 429 ${r429}, 5xx ${r5xx}`)
+  console.log(`  ready ${ready}/${users.length}; ready after p50 ${secs(pct(readyAfter, 50))}, p95 ${secs(pct(readyAfter, 95))}; calls per client p50 ${pct(perClient, 50)}, max ${Math.max(0, ...perClient)}`)
+  console.log(`  latency from here: p50 ${pct(lat, 50).toFixed(0)} ms, p95 ${pct(lat, 95).toFixed(0)} ms`)
+  printStats('poll-spa')
+  console.log(`${r429 === 0 && r5xx === 0 && ready === users.length ? 'ok  ' : 'FAIL'} every client saw its dashboard ready, no 429, no 5xx`)
+}
+
 async function cleanup() {
   let left = Infinity
   let deleted = 0
@@ -344,6 +397,6 @@ async function cleanup() {
   console.log(`cleanup: ${deleted} synthetic accounts deleted in ${secs(Date.now() - t0)}; left: users ${s.body?.users}, parked ${s.body?.parked}`)
 }
 
-const phases: Record<string, () => Promise<void>> = { signup, burst: () => burst(true), upload: () => burst(false), nightly, poll, cleanup }
+const phases: Record<string, () => Promise<void>> = { signup, burst: () => burst(true), upload: () => burst(false), nightly, poll, 'poll-spa': pollSpa, cleanup }
 if (!phases[phase]) throw new Error(`phase: one of ${Object.keys(phases).join(', ')}`)
 await phases[phase]!()
