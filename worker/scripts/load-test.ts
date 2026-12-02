@@ -172,7 +172,7 @@ async function signup() {
   printStats('signup')
 }
 
-type UploadOutcome = { n: number; status: number; code: string | null; path: 'direct' | 'queued' | 'refused'; end: string; startedAt: number; doneAt: number; polls: number }
+type UploadOutcome = { n: number; status: number; code: string | null; path: 'direct' | 'queued' | 'refused'; end: string; startedAt: number; doneAt: number; polls: number; etaS?: number }
 
 /** Upload user n's statement; follow a queued job to its end. */
 async function uploadOne(u: User): Promise<UploadOutcome> {
@@ -186,13 +186,14 @@ async function uploadOne(u: User): Promise<UploadOutcome> {
   if (r.status === 200 || r.status === 201) return { n: u.n, status: r.status, code, path: 'direct', end: 'done', startedAt, doneAt: Date.now(), polls: 0 }
   if (r.status !== 202) return { n: u.n, status: r.status, code, path: 'refused', end: code ?? String(r.status), startedAt, doneAt: Date.now(), polls: 0 }
   const id = (r.body?.job as { id?: string } | undefined)?.id
+  const etaS = Number((r.body?.job as { eta_s?: number } | undefined)?.eta_s ?? Number.NaN) // the ETA shown on queueing (§16: ±50%)
   let polls = 0
   for (const deadline = Date.now() + 30 * 60_000; Date.now() < deadline; ) {
     const j = await api(`/api/jobs/${id}`, { jar: u.jar })
     polls++
     const job = j.body?.job as { status?: string; error_code?: string | null } | undefined
     if (job?.status === 'done' || job?.status === 'failed' || job?.status === 'expired') {
-      return { n: u.n, status: 202, code, path: 'queued', end: job.status === 'done' ? 'done' : `${job.status}:${job.error_code ?? ''}`, startedAt, doneAt: Date.now(), polls }
+      return { n: u.n, status: 202, code, path: 'queued', end: job.status === 'done' ? 'done' : `${job.status}:${job.error_code ?? ''}`, startedAt, doneAt: Date.now(), polls, etaS }
     }
     const after = Number(j.headers.get('retry-after') ?? 5)
     await sleep(Math.max(1, Math.min(30, after)) * 1000)
@@ -258,6 +259,12 @@ async function burst(timed: boolean) {
   if (queued.length) {
     const ql = queued.map((o) => o.doneAt - o.startedAt)
     console.log(`  queued ${queued.length}: p50 ${secs(pct(ql, 50))}, max ${secs(Math.max(...ql))}, polls per job p50 ${pct(queued.map((o) => o.polls), 50)}`)
+    // ETA accuracy: actual wait ÷ the ETA given on queueing. Within ±50% means a ratio of 0.5–1.5.
+    const ratios = queued.filter((o) => o.end === 'done' && o.etaS && o.etaS > 0).map((o) => (o.doneAt - o.startedAt) / 1000 / o.etaS!)
+    if (ratios.length) {
+      const within = ratios.filter((x) => x >= 0.5 && x <= 1.5).length
+      console.log(`  ETA (actual ÷ shown): p10 ${pct(ratios, 10).toFixed(2)}, p50 ${pct(ratios, 50).toFixed(2)}, p90 ${pct(ratios, 90).toFixed(2)}; within ±50%: ${within}/${ratios.length}`)
+    }
   }
   console.log(`  peaks ${JSON.stringify(s.peaks)}`)
   const last = s.last() as { jobs?: Record<string, number>; parked?: number } | null
@@ -269,7 +276,8 @@ async function burst(timed: boolean) {
 
 async function nightly() {
   const spread = opt('spread', 1800)
-  const r = await api('/api/test/load/prebuild', { body: { spread_s: spread } })
+  // stale: as on a real night (a new market day), every synthetic household's inputs have changed.
+  const r = await api('/api/test/load/prebuild', { body: { spread_s: spread, stale: true } })
   if (r.status !== 200) throw new Error(`prebuild ${r.status}`)
   const at = Number(r.body?.at)
   const households = Number(r.body?.households ?? 0)

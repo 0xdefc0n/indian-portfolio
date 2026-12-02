@@ -44,9 +44,14 @@ export async function withEngine<T>(
 
 /** Engine /parse timeout (§10.1). A large CAMS statement on standard-2 is expected to take ≤ 10 s. */
 export const PARSE_TIMEOUT_MS = 60_000
-/** The engine restarts its process every 200 requests (engine/entrypoint.sh): a refused connection is retried. */
-const CONNECT_RETRIES = 3
+/**
+ * The engine restarts its process every 200 requests (engine/entrypoint.sh): a refused connection is retried, waiting
+ * 1, 2, 3, 4, 5 s (15 s in all). M16 load test: on a `basic` EngineBatch (1/4 vCPU) re-importing the parsers took
+ * longer than the 3 × 1 s used before, so about 1 build in 800 failed once (engine_5xx) and waited for a queue retry.
+ */
+const CONNECT_RETRIES = 5
 const CONNECT_RETRY_MS = 1_000
+const retryWait = (attempt: number) => scheduler.wait(CONNECT_RETRY_MS * (attempt + 1))
 
 export type ParsedStatement = Record<string, unknown> & {
   pan?: string | null
@@ -111,13 +116,13 @@ async function callParse(env: Env, engine: Fetcher, req: ParseRequest): Promise<
       res = await engine.fetch('http://engine/parse', { method: 'POST', headers, body: req.bytes })
     } catch (err) {
       if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw await engineFailure(env, err, 'parse')
-      await scheduler.wait(CONNECT_RETRY_MS)
+      await retryWait(attempt)
       continue
     }
     const body = await res.json<Record<string, unknown>>().catch(() => null)
     // 503 busy only if the pool and the engine disagree about a slot (a lease expired mid-parse): wait, then retry.
     if (res.status === 503 && attempt < CONNECT_RETRIES) {
-      await scheduler.wait(CONNECT_RETRY_MS)
+      await retryWait(attempt)
       continue
     }
     if (body && body.ok === true) return body as EngineParse
@@ -182,12 +187,12 @@ async function callBuild(env: Env, engine: Fetcher, body: string): Promise<Engin
       res = await engine.fetch('http://engine/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body })
     } catch (err) {
       if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw await engineFailure(env, err, 'build')
-      await scheduler.wait(CONNECT_RETRY_MS)
+      await retryWait(attempt)
       continue
     }
     if (res.status === 503 && attempt < CONNECT_RETRIES) {
       await res.body?.cancel()
-      await scheduler.wait(CONNECT_RETRY_MS)
+      await retryWait(attempt)
       continue
     }
     if (res.ok && res.headers.get('content-type') === 'application/x-snapshot+gzip') {
