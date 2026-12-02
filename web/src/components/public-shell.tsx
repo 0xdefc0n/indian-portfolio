@@ -11,8 +11,10 @@ import { signedInThisLoad } from "@/lib/me"
 import { fullTitle, PUBLIC_NAV, publicPage, SITE } from "@/lib/seo"
 import { cn } from "@/lib/utils"
 
+/** The public menu (owner, 2026-12-02: "make it look like a navbar menu"): 15 px, medium, a soft pill on hover and on
+ * the current page. Tokens only. */
 const navLink =
-  "inline-flex min-h-11 items-center rounded-xl px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:text-foreground"
+  "inline-flex min-h-11 items-center rounded-xl px-3.5 text-[15px] font-medium text-foreground/80 transition-colors duration-300 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
 
 /**
  * The wordmark goes to "/" on every page (owner, 2026-12-02): the dashboard when signed in, the landing page if not.
@@ -57,7 +59,7 @@ export function PublicShell({ children, home = true, footer = true, nav = true, 
         )}
         <div className="flex items-center gap-1">
           {nav && links.length > 0 && (
-            <nav aria-label="Main" className="hidden items-center sm:flex">
+            <nav aria-label="Main" className="mr-2 hidden items-center gap-1 sm:flex">
               {links.map((l) => (
                 <Link key={l.href} href={l.href} className={navLink} aria-current={path.startsWith(l.href) ? "page" : undefined}>
                   {l.label}
