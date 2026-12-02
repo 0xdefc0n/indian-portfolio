@@ -51,7 +51,7 @@ jobs:
       - name: Smoke test /api/health
         run: |
           for i in $(seq 1 30); do
-            code=$(curl -sS --max-time 60 -D headers.txt -o body.json -w '%{http_code}' https://pocketfolio.in/api/health || echo 000)
+            code=$(curl -sS --max-time 60 -D headers.txt -o body.json -w '%{http_code}' https://pocketfolio.in/api/health) || code=000
             if [ "$code" = 200 ] && grep -q '"ok":true' body.json; then cat body.json; echo; exit 0; fi
             if [ "$code" = 403 ] && grep -qi '^cf-mitigated:' headers.txt; then
               echo "::warning::Bot protection challenged the runner; check https://pocketfolio.in/api/health from a browser"; exit 0
