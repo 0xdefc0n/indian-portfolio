@@ -222,8 +222,9 @@ technical 84, schema 84, content 56, platform 94); the only high findings are HT
 author.
 
 **Not fixed, and why:**
-- **Two cited sources refuse automated requests:** `nsdl.co.in/faqs/faq.php` (connection reset) and INDmoney's family
-  accounts page (403). Both look like bot protection, not dead pages; the owner should open them in a browser.
+- **Two cited sources refused automated requests:** NSDL's FAQ moved; the owner gave the new address
+  (`https://nsdl.com/faq`, 200), now in the CDSL post. INDmoney's family accounts page answers 403 (bot protection);
+  the owner should open it in a browser.
 - **Post titles are 72–83 characters with " · PocketFolio"**: Google cuts the brand suffix first; the question itself
   fits. The titles were tuned in M26, so they stay.
 - **Dhan and Groww hints in the upload form** use shorter wording than the posts ("Statements → Holding summary" vs

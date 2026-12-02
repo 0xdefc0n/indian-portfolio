@@ -84,4 +84,4 @@ Values update every day from market prices and AMFI's NAVs (the daily price of o
 - [CDSL: CAS FAQ](https://www.cdslindia.com/CAS/FAQ.html)
 - [CDSL: CAS login](https://www.cdslindia.com/CAS/LoginCAS.aspx)
 - [CDSL: easi FAQ, with the BO ID format (PDF)](https://www.cdslindia.com/downloads/Investors/FAQs/12.Demat%20CDSL%20Way%20-%20XII%20-%20Easi%20for%20BOs%20-%20January-2023.pdf)
-- [NSDL: FAQs, with the DP ID and client ID format](https://nsdl.co.in/faqs/faq.php)
+- [NSDL: FAQs, with the DP ID and client ID format](https://nsdl.com/faq)
