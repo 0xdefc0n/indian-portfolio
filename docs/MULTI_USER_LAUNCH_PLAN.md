@@ -284,7 +284,7 @@ there), so the D1 numbers are pessimistic for users in India.
 | Overflow: 3,000 uploads in 1 min | 2,760 direct, 239 through the queue, all `done` (queued: p50 62 s, max 74 s); 60/60 `EngineFast` busy, 238 PDFs parked, `tmp/` empty after; 0 5xx. **$0.11** |
 | **Nightly** prebuild, 5,000 households, 30-min spread | 4,999/4,999 rebuilt (first after 12 s, last after 1,821 s: keeps pace with the spread), 0 failed; ≤ 16 builds at once, ~1 s each, ≤ 19 `EngineBatch` instances. **$0.08**, so ~$2.4/month for 5,000 nightly households |
 | **Polling** as the SPA polls (backoff 2 → 15 s, `Retry-After`, stop when ready), 2,000 clients | 0 × 429 (per-user and IP limits never hit). Stress variants below |
-| ETA (§16: ±50%) | See below: fixed twice, final check in the M16 notes |
+| ETA (§16: ±50%) | **Partly met.** Final check (1,000 uploads in 15 s; 259 queued, all `done`, drained in 60 s): the app shows a time only once the drain rate is measured (owner), and 249/259 queued uploads saw one; 128/249 (51%) were within ±50% of the time really left, and the misses err long (actual ÷ shown: p50 0.53, p90 1.31). Before the fixes: 0/328 within ±50%, 13–40× too short |
 
 **Findings, and what was changed:**
 - *Engine restarts on `basic`:* the engine's uvicorn restarts every 200 requests; on a ¼-vCPU `EngineBatch` that outlasted
@@ -2401,6 +2401,11 @@ a commit/PR.
   - Cloudflare usage alerts (container GiB-hours, D1 rows read, R2 Class A)
   - error alerts on DLQ messages, engine 5xx, D1 "overloaded", and any `queued` parse job older than 1 h (means the queue is stuck)
   - pool caps and queue `max_concurrency` set from the load-test results (✅ M16: 60 + 60, `pf-parse` batches of 10)
+  - from M16: the privacy notice names Cloudflare Web Analytics (cookieless page-view counts; on by the owner's choice,
+    2026-12-02) and Bot Fight Mode's JavaScript Detections. Both are allowed by the CSP: the analytics domains, and a
+    per-response nonce the Worker adds to every page, which Cloudflare copies onto its injected script
+  - from M16: tune the queue ETA (it now errs long: the median job finishes in about half the time shown); for example,
+    measure the drain from the queued jobs' own re-ask interval rather than a fixed 5 s
   - from M16: re-measure status polling and rebuild bursts from India; add D1 read replicas (Sessions API) for
     `/api/portfolio/status` and `/api/jobs` if D1 still reports "overloaded" (§3.5)
   - from M16: alerts and incoming email go to Telegram (docs/OPERATIONS.md). For production: set the four Telegram

@@ -72,13 +72,19 @@ for (const file of ["index.html", ...PUBLIC_PAGES.map((p) => p.file)]) {
   }
 }
 const TURNSTILE = "https://challenges.cloudflare.com"
+// Cloudflare Web Analytics, injected by the zone (owner, 2026-12-02: keep it on): the beacon script and where it reports.
+const CF_ANALYTICS = "https://static.cloudflareinsights.com"
+const CF_ANALYTICS_REPORT = "https://cloudflareinsights.com"
+// Bot Fight Mode's inline "JavaScript Detections" snippet changes on every response, so no hash can allow it: the
+// Worker adds a fresh nonce to script-src on every page (worker/src/lib/security-headers.ts), which Cloudflare
+// copies onto the script it injects.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' ${[...inlineHashes].sort().join(" ")} ${TURNSTILE}`.replace(/\s+/g, " "),
+  `script-src 'self' ${[...inlineHashes].sort().join(" ")} ${TURNSTILE} ${CF_ANALYTICS}`.replace(/\s+/g, " "),
   "style-src 'self' 'unsafe-inline'", // React style attributes and the chart's <style>; no script runs from CSS
   "img-src 'self' data: blob: https://*.googleusercontent.com", // Google profile pictures
   "font-src 'self'",
-  `connect-src 'self' ${TURNSTILE}`,
+  `connect-src 'self' ${TURNSTILE} ${CF_ANALYTICS_REPORT}`,
   `frame-src ${TURNSTILE}`,
   "worker-src 'self'",
   "manifest-src 'self'",

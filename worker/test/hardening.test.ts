@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { dlqSource, handleDlqBatch, isD1Overloaded, noteD1Error } from '../src/lib/alerts'
 import { exportQuota, LIMITS, uploadQuota } from '../src/lib/limits'
 import { takeQuota } from '../src/lib/quota'
-import { API_SECURITY_HEADERS } from '../src/lib/security-headers'
+import { API_SECURITY_HEADERS, withPageNonce } from '../src/lib/security-headers'
 import { RATE_LIMIT_RETRY_S } from '../src/middleware/rate-limit'
 import { call, callWith, sinkHeaders } from './helpers/auth'
 import { addMember, count, newHousehold } from './helpers/tenant'
@@ -75,6 +75,21 @@ describe('security headers on API answers', () => {
     const landing = await call('/landing')
     expect(landing.status).toBe(301)
     expect(landing.headers.get('X-Frame-Options')).toBeNull() // "/" and /landing are pages: _headers covers them
+  })
+})
+
+describe('page CSP nonce (Bot Fight Mode, M16)', () => {
+  it('every page gets a fresh nonce in script-src; other files and pages without a CSP pass through', () => {
+    const csp = "default-src 'self'; script-src 'self' 'sha256-abc=' https://challenges.cloudflare.com; style-src 'self'"
+    const page = () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp } })
+    const a = withPageNonce(page()).headers.get('Content-Security-Policy')!
+    const b = withPageNonce(page()).headers.get('Content-Security-Policy')!
+    expect(a).toMatch(/^default-src 'self'; script-src 'nonce-[A-Za-z0-9+/]{22}==' 'self' 'sha256-abc=' https:\/\/challenges\.cloudflare\.com; style-src 'self'$/)
+    expect(a).not.toBe(b)
+    const js = new Response('x', { headers: { 'Content-Type': 'text/javascript', 'Content-Security-Policy': csp } })
+    expect(withPageNonce(js).headers.get('Content-Security-Policy')).toBe(csp)
+    const bare = new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } })
+    expect(withPageNonce(bare).headers.get('Content-Security-Policy')).toBeNull()
   })
 })
 

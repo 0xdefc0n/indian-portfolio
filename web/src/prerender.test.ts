@@ -170,6 +170,9 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
     expect(csp).toContain("frame-ancestors 'none'")
     expect(csp).toContain("object-src 'none'")
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/)
+    // Cloudflare Web Analytics stays on (owner): its script and its reporting endpoint
+    expect(csp).toMatch(/script-src[^;]*https:\/\/static\.cloudflareinsights\.com/)
+    expect(csp).toMatch(/connect-src[^;]*https:\/\/cloudflareinsights\.com/)
     for (const h of ["Strict-Transport-Security", "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY", "Referrer-Policy"]) expect(headers).toContain(h)
     const allowed = new Set([...csp.matchAll(/'sha256-([^']+)'/g)].map((m) => m[1]))
     for (const [name, html] of Object.entries(built)) {
