@@ -11,12 +11,20 @@ export default defineConfig(async () => {
     test: {
       // Node-side: loads private statements (git-ignored) and the engine's view of them for pdfcheck.private.test.ts.
       globalSetup: ['./test/global-setup.ts'],
+      // CI runners are slower than a laptop, and each sign-in goes through the real email queue: 5 s is too tight.
+      testTimeout: 30_000,
       setupFiles: ['./test/apply-migrations.ts', './test/no-market-network.ts', './test/no-rebuild-queue.ts'],
     },
     plugins: [
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },
         miniflare: {
+          // Every test request comes from one IP and the suite makes thousands: the real limits (§11) would trip.
+          // test/hardening.test.ts checks the wiring with fake limiters instead.
+          ratelimits: {
+            RL_USER: { namespace_id: '1001', simple: { limit: 1_000_000, period: 60 } },
+            RL_IP: { namespace_id: '1002', simple: { limit: 1_000_000, period: 60 } },
+          },
           bindings: {
             ENGINE_SHARED_SECRET: 'test-only-engine-key',
             ENGINE_FAST_MAX: '3',

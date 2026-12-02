@@ -1,6 +1,7 @@
 // Email (plan §7.3, D5). Everything goes through the pf-email queue: the consumer sends each message with its own
 // EmailSender.send() call (Email Service has no batch endpoint) and acks or retries each one separately.
 // Privacy (§0.1): addresses, links and codes are never logged. Logs carry the error code and counts only.
+import { raiseAlert } from './alerts'
 import { hmacHex, safeEqual } from './crypto'
 
 export type OutgoingEmail = { to: string; subject: string; html: string; text: string }
@@ -211,11 +212,13 @@ export async function handleEmailBatch(batch: MessageBatch<EmailJob>, env: Consu
       const code = e instanceof EmailSendError ? e.code : errorCode(e)
       const d = dispositionFor(code, msg.attempts)
       if (d.action === 'ack') {
-        console.error(d.alert ? 'email_config_error' : 'email_dropped', code)
+        if (d.alert) raiseAlert('email_config', { code })
+        else console.error('email_dropped', code)
         msg.ack()
       } else {
-        // E_DAILY_LIMIT_EXCEEDED is the alert signal (§7.3); M16 turns this log line into an alert.
-        console.error(d.alert ? 'email_daily_limit' : 'email_retry', code, msg.attempts)
+        // E_DAILY_LIMIT_EXCEEDED is the alert signal (§7.3).
+        if (d.alert) raiseAlert('email_daily_limit', { code, attempts: msg.attempts })
+        else console.error('email_retry', code, msg.attempts)
         msg.retry({ delaySeconds: d.delaySeconds })
       }
     }

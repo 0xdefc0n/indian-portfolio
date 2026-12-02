@@ -2,6 +2,7 @@
 // (Sunday cron, then pf-market). Public market data only. Requests carry no user data: a backfill passes a scheme code
 // and a date, nothing else. Logs carry counts, dates and error class names, never scheme codes: a backfill logged
 // right after an upload would tie that household to a fund it holds (§0.1).
+import { noteD1Error, raiseAlert } from '../lib/alerts'
 import { prebuild } from '../lib/snapshot'
 import { EngineBusy, runAmc } from './amc-scrape'
 import { runStocks } from './stocks'
@@ -124,8 +125,7 @@ async function recordRun(env: Env, job: 'nav-ingest' | 'nav-repair', at: number,
       .bind(job, at, run.ok ? 1 : 0, run.parsed, run.inserted, run.error_class),
     db.prepare('SELECT ok FROM nav_run WHERE job = ?1 AND at < ?2 ORDER BY at DESC LIMIT 1').bind(job, at),
   ])
-  // M16 turns this log line into an alert.
-  if (!run.ok && prev?.results[0]?.ok === 0) console.error('nav_fetch_alert', { job, error_class: run.error_class })
+  if (!run.ok && prev?.results[0]?.ok === 0) raiseAlert('nav_fetch', { job, error_class: run.error_class ?? null })
 }
 
 // ─── nav-ingest ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -422,6 +422,7 @@ export async function handleMarketBatch(batch: MessageBatch<MarketMessage>, env:
       }
       msg.ack()
     } catch (err) {
+      noteD1Error(err, 'market')
       console.error('market_job_error', body?.type, errorClass(err), msg.attempts)
       if (msg.attempts >= MARKET_MAX_ATTEMPTS) {
         if (body?.type === 'backfill') {

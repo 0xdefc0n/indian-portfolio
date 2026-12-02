@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api, ApiFailure, auth, type Device, type Me, SignedOut } from "@/lib/api"
+import { api, ApiFailure, auth, type Device, type Me, SignedOut, type Usage, type UsageItem } from "@/lib/api"
 import { installFromMenu, useInstall } from "@/lib/pwa"
 
 const CONFIRM_WORD = "DELETE"
@@ -205,6 +205,44 @@ function DevicesPanel() {
   )
 }
 
+/** Settings → Fair use (plan §11, M16): the limits, and how much of each this account has used. */
+function UsagePanel() {
+  const [usage, setUsage] = useState<Usage | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    api.usage().then(setUsage, (e: Error) => !(e instanceof SignedOut) && setError(e.message))
+  }, [])
+  const of = ({ used, limit }: UsageItem) => (
+    <span className={used >= limit ? "text-loss" : undefined}>
+      <span className="font-mono">{used}</span> of <span className="font-mono">{limit}</span>
+    </span>
+  )
+  return (
+    <Panel title="Fair use">
+      <p className="text-sm text-muted-foreground">PocketFolio is free. These limits keep it quick for everyone.</p>
+      {error ? (
+        <p className="mt-4 text-sm text-loss" role="alert">Couldn't load your usage: {error}</p>
+      ) : !usage ? (
+        <div className="mt-4 grid gap-2"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-1/2" /><Skeleton className="h-5 w-3/5" /></div>
+      ) : (
+        <>
+          <dl className="mt-2 divide-y divide-border">
+            <Row label="Uploads today">{of(usage.uploads_today)}</Row>
+            <Row label="Uploads this month">{of(usage.uploads_month)}</Row>
+            <Row label="Family members">{of(usage.members)}</Row>
+            <Row label="Assets added by hand">{of(usage.manual_assets)}</Row>
+            <Row label="Data downloads today">{of(usage.exports_today)}</Row>
+          </dl>
+          <p className="mt-3 text-sm text-muted-foreground">
+            A file can be up to {usage.upload_mb} MB. For each member we keep the latest {usage.statements_per_member} statements
+            of each kind.
+          </p>
+        </>
+      )}
+    </Panel>
+  )
+}
+
 type ThemeChoice = "dark" | "light" | "system"
 
 export function SettingsPage({ me }: { me: Me }) {
@@ -274,6 +312,8 @@ export function SettingsPage({ me }: { me: Me }) {
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
           </Link>
         </Panel>
+
+        <UsagePanel />
 
         <Panel title="Your data">
           <p className="text-sm text-muted-foreground">

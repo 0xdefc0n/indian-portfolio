@@ -18,6 +18,7 @@
 // as they are, so the Worker never parses a snapshot.
 //
 // Privacy (§0.1): logs carry the household id's outcome, counts and durations only.
+import { noteD1Error } from './alerts'
 import { marketStatus, type MarketStatus } from '../routes/market'
 import { addDays, istToday, ymdToIso } from '../market/amfi'
 import { HOLIDAY_LOOKBACK_DAYS, holidayDates } from '../market/holidays'
@@ -219,6 +220,7 @@ export async function handleRebuildBatch(batch: MessageBatch<RebuildMessage>, en
       if (next.requeue) await rebuildQueue.send(env, next.requeue.msg, next.requeue.delay)
       msg.ack()
     } catch (err) {
+      noteD1Error(err, 'rebuild')
       console.error('rebuild_error', (err as Error).name)
       msg.retry({ delaySeconds: 30 })
     }
@@ -570,7 +572,10 @@ async function buildRequest(
  * Rebuild recently active households once the latest market day is final (or at the 05:00 UTC fallback). Runs once
  * per market date. Messages are spread over 30 minutes; pf-rebuild's concurrency and the EngineBatch cap set the pace.
  */
-export async function prebuild(env: Env, opts: { now?: number; finalDates?: string[] } = {}): Promise<{ households: number; skipped?: string }> {
+export async function prebuild(
+  env: Env,
+  opts: { now?: number; finalDates?: string[]; /** load test (M16): spread the messages over this many seconds */ spreadS?: number } = {},
+): Promise<{ households: number; skipped?: string }> {
   const now = opts.now ?? Date.now()
   const status = await marketStatus(env)
   const day = status.latest_nav_date
@@ -596,7 +601,7 @@ export async function prebuild(env: Env, opts: { now?: number; finalDates?: stri
     const ids = page.results.map((r) => r.id)
     if (!ids.length) break
     await env.DB.prepare('UPDATE snapshot SET requested_at = ?1 WHERE household_id IN (SELECT value FROM json_each(?2))').bind(now, JSON.stringify(ids)).run()
-    await rebuildQueue.sendBatch(env, ids.map((id) => ({ body: { household_id: id }, delaySeconds: Math.floor(Math.random() * PREBUILD_SPREAD_S) })))
+    await rebuildQueue.sendBatch(env, ids.map((id) => ({ body: { household_id: id }, delaySeconds: Math.floor(Math.random() * (opts.spreadS ?? PREBUILD_SPREAD_S)) })))
     households += ids.length
     cursor = ids.at(-1)!
     if (ids.length < PREBUILD_PAGE) break

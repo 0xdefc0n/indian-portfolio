@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon, ExternalLinkIcon, Loader2Icon, MailCheckIcon } from "lucide-react"
 import { type FormEvent, useEffect, useState } from "react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -141,6 +142,11 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
       {auto && (
         <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
           The PAN and email go to the KFintech request service on RapidAPI (run by CASParser), which fills in KFintech's form for you.
+        </p>
+      )}
+      {auto === false && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          Sending the request to KFintech for you <Badge variant="secondary">Coming soon</Badge>
         </p>
       )}
       {error && <p className="text-sm text-loss" role="alert">{error}</p>}

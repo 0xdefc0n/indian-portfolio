@@ -56,7 +56,13 @@ export type AuditMeta = { country: string | null; uaHash: string | null }
 export async function deleteAccount(
   env: AccountEnv,
   target: DeleteTarget,
-  opts: { event: Extract<AuditEvent, 'account_deleted' | 'account_erased_inactive'>; meta?: AuditMeta; now?: number },
+  opts: {
+    event: Extract<AuditEvent, 'account_deleted' | 'account_erased_inactive'>
+    meta?: AuditMeta
+    now?: number
+    /** false only for the staging load-test cleanup (M16): synthetic sink accounts get no "account deleted" email */
+    notify?: boolean
+  },
 ): Promise<{ objects: number }> {
   const { userId, householdId, email } = target
   const now = opts.now ?? Date.now()
@@ -82,6 +88,7 @@ export async function deleteAccount(
   // A build or parse that was already running may have written a sealed object after the first sweep. It can't be
   // read (the DEK is gone), but it shouldn't linger either.
   const late = (await deletePrefix(env, blobKeys.householdPrefix(householdId))) + (await deletePrefix(env, blobKeys.tmpPrefix(householdId)))
+  if (opts.notify === false) return { objects: objects + late }
   const job: DeletedEmailJob = { kind: 'account_deleted', to: email, reason: opts.event === 'account_deleted' ? 'user' : 'inactive', created_at: now }
   try {
     await env.Q_EMAIL.send(job)

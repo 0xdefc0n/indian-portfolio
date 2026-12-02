@@ -10,6 +10,8 @@ import { articleJsonLd, fullTitle, PUBLIC_PAGES, SITE } from "@/lib/seo"
 
 const built = import.meta.glob<string>("../dist/**/*.html", { query: "?raw", import: "default", eager: true })
 const file = (name: string) => built[`../dist/${name}`]
+// dist/_headers (M16: security headers and the CSP written by scripts/prerender.mjs).
+const headerFiles = import.meta.glob<string>("../dist/_header*", { query: "?raw", import: "default", eager: true })
 const text = import.meta.glob<string>("../dist/**/*.xml", { query: "?raw", import: "default", eager: true })
 // Every image file name the build ships (names only; the files aren't read).
 const images = Object.keys(import.meta.glob("../dist/**/*.{webp,png,jpg}"))
@@ -155,5 +157,27 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
     // Every image the post uses (and its cover) is in the build.
     for (const src of [...html.matchAll(/<img src="(\/blog-img\/[^"]+)"/g)].map((m) => m[1]!)) expect(images).toContain(`../dist${src}`)
     if (p.cover) expect(images).toContain(`../dist${p.cover.og}`)
+  })
+
+  it("security headers: every page's inline scripts are allowed by hash, and nothing else is (M16)", async () => {
+    const sha256 = async (t: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))))
+    const headers = Object.values(headerFiles)[0]!
+    // A repeated path replaces the earlier block instead of merging with it (Workers Static Assets).
+    const paths = headers.split("\n").filter((l) => /^\S/.test(l) && !l.startsWith("#"))
+    expect(new Set(paths).size).toBe(paths.length)
+    const csp = headers.match(/^ {2}Content-Security-Policy: (.+)$/m)?.[1] ?? ""
+    expect(csp).toContain("default-src 'self'")
+    expect(csp).toContain("frame-ancestors 'none'")
+    expect(csp).toContain("object-src 'none'")
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/)
+    for (const h of ["Strict-Transport-Security", "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY", "Referrer-Policy"]) expect(headers).toContain(h)
+    const allowed = new Set([...csp.matchAll(/'sha256-([^']+)'/g)].map((m) => m[1]))
+    for (const [name, html] of Object.entries(built)) {
+      for (const m of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+        const attrs = m[1] ?? ""
+        if (/\ssrc=/.test(attrs) || /type="application\/ld\+json"/.test(attrs)) continue
+        expect(allowed.has(await sha256(m[2]!)), `${name}: inline script not in the CSP`).toBe(true)
+      }
+    }
   })
 })

@@ -5,6 +5,7 @@
 import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from 'cloudflare:test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
+import { STUCK_JOB_MS } from '../src/lib/alerts'
 import { blobKeys, openPdf } from '../src/lib/blob'
 import { enginePool } from '../src/lib/engine-client'
 import { shredHousehold } from '../src/lib/household'
@@ -386,6 +387,21 @@ describe('tmp-sweep (hourly cron)', () => {
     expect(Date.now() - (await jobRow(job.id))!.updated_at).toBeLessThan(LOST_MS)
     await tmpSweep(env) // touched: not sent again
     expect(sent.filter((m) => m.job_id === job.id)).toHaveLength(1)
+  })
+
+  it('raises the stuck_jobs alert for a job still queued an hour after its upload (M16), and not before', async () => {
+    const h = await newHousehold('t4')
+    captureQueue()
+    await forceQueue()
+    const job = await queuedUpload(h, statementPdf(cdslPages()))
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const stuck = () => errors.mock.calls.filter((c) => (c[0] as { alert?: string } | undefined)?.alert === 'stuck_jobs')
+    expect((await tmpSweep(env)).stuck).toBe(0)
+    expect(stuck()).toHaveLength(0)
+    await env.DB.prepare('UPDATE parse_job SET created_at = ?1 WHERE id = ?2').bind(Date.now() - STUCK_JOB_MS - 1, job.id).run()
+    expect((await tmpSweep(env)).stuck).toBeGreaterThanOrEqual(1)
+    expect(stuck()).toHaveLength(1)
+    expect(stuck()[0]![0]).toMatchObject({ alert: 'stuck_jobs', count: expect.any(Number) })
   })
 
   it('account deletion removes tmp/{household_id}/ with a queued upload in it', async () => {
