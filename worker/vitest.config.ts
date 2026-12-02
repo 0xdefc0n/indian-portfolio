@@ -11,6 +11,8 @@ export default defineConfig(async () => {
     test: {
       // Node-side: loads private statements (git-ignored) and the engine's view of them for pdfcheck.private.test.ts.
       globalSetup: ['./test/global-setup.ts'],
+      // CI runners are slower than a laptop, and each sign-in goes through the real email queue: 5 s is too tight.
+      testTimeout: 30_000,
       setupFiles: ['./test/apply-migrations.ts', './test/no-market-network.ts', './test/no-rebuild-queue.ts'],
     },
     plugins: [
