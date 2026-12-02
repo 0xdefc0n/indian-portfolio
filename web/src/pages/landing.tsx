@@ -100,7 +100,6 @@ function Hero() {
             Get started free
             <ArrowRightIcon className="size-[18px]" aria-hidden />
           </Link>
-          <a href="#demo" className={outlineButton}>See a demo family</a>
         </div>
         <p className="mt-3 text-center text-sm text-muted-foreground md:mt-[18px] md:text-left">{HERO_NOTE}</p>
       </div>
@@ -507,7 +506,6 @@ function Closing() {
         <p className="mx-auto mt-3 max-w-[560px] text-base leading-normal text-muted-foreground md:mt-3.5 md:text-[17px]">Start with one statement. Add the others when you have them.</p>
         <div className="mt-6 flex flex-col justify-center gap-1.5 md:mt-8 md:flex-row md:flex-wrap md:gap-3">
           <Link href="/login" className={goldButton}>Get started free</Link>
-          <a href="#demo" className={outlineButton}>See a demo family</a>
         </div>
       </div>
     </section>

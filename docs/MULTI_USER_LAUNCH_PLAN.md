@@ -2602,6 +2602,8 @@ encryption, and demo data only in every screenshot, image and post.
     contrast) and the timeline draws as you scroll. Everything is shown as is with reduced motion or without script.
     The hero text rises without fading, so it counts as the largest paint.
   - The FAQ opens one answer at a time (owner, 2026-12-02): `<details name="landing-faq">`, no script.
+  - One button in the hero and the closing section, "Get started free"; "See a demo family" removed (owner,
+    2026-12-02).
 - **"/" is two documents.** The prerender writes `dist/landing.html` with `<div id="root" data-page="/">`. In the
   browser, `/` renders the landing page only on that document and only if the app hasn't seen a session
   (`root.tsx` `Home`); anywhere else `/` is the app. Links to `/` from public pages are full page loads, so the Worker

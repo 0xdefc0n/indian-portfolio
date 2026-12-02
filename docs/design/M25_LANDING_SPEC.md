@@ -109,5 +109,7 @@ Built as `web/src/pages/landing.tsx`, with its words in `web/src/lib/landing.ts`
 - **The shield** fades in like the rest, then plays its lock once (light around the edge, shackle clicks shut, glow
   brightens) when it comes into view, on desktop and phone alike, instead of being tied to scrolling on phones.
 - **The FAQ opens one answer at a time** (owner, 2026-12-02).
+- **No "See a demo family" button** (owner, 2026-12-02): the hero and the closing section have one button, "Get started
+  free". The demo card stays beside the hero.
 - **The sliders** are drawn with the tokens (gold fill on a faint track); the browser's own track turned near-black in
   light mode.

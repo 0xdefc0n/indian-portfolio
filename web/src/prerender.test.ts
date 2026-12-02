@@ -69,13 +69,14 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
     const root = html.slice(html.indexOf('<div id="root"'))
     const t = (s: string) => expect(root, s).toContain(reactText(s))
     t(HEADLINE)
-    for (const s of ["Get started free", "See a demo family", "Your family&#x27;s data stays locked to your family", "How it works", "What you&#x27;ll see",
+    for (const s of ["Get started free", "Your family&#x27;s data stays locked to your family", "How it works", "What you&#x27;ll see",
       "When can you stop working?", "What happens to your data", "Questions", "See your family&#x27;s wealth in one place"]) expect(root).toContain(s)
     for (const s of SECURITY) t(s.title)
     for (const s of STEPS) t(s.title)
     for (const m of DEMO_FAMILY) t(m.label)
     t(QUICK_ASSUMPTIONS)
     expect(root).toContain('href="/login"')
+    expect(root).not.toContain("See a demo family") // owner, 2026-12-02: one button, "Get started free"
     expect(root).toContain('href="/fire"')
     // Every FAQ answer is in the HTML (an open <details> or a closed one), not only the questions.
     for (const f of LANDING_FAQ) {
