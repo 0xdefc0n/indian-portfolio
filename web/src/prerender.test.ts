@@ -32,6 +32,10 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
     const root = html.slice(html.indexOf('<div id="root"'))
     expect(root).toMatch(new RegExp(`<h1[^>]*>${reactText(p.h1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</h1>`))
     expect(root.length).toBeGreaterThan(3000) // the whole page, not an empty shell or a skeleton
+    // Every Suspense boundary is written in place: no skeleton with the text in a hidden block that a script swaps in
+    // (crawlers that don't run JavaScript would see an empty page).
+    expect(html).not.toContain('<template id="B:')
+    expect(html).not.toContain('data-slot="skeleton"')
     expect(html).toContain(`<title>${fullTitle(p).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}</title>`)
     // Its own share image, in the build at 1200 × 630.
     const og = /<meta property="og:image" content="([^"]+)"/.exec(html)![1]!.replace(SITE.origin, "")
@@ -138,7 +142,11 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
     const html = file(`blog/${slug}.html`)!
     const root = html.slice(html.indexOf('<div id="root">'))
     expect(root).toMatch(/By (<!-- -->)?the PocketFolio team/)
-    expect(root).toContain("Sources") // every post cites its sources
+    // The body is inside <main>, where crawlers look for the content (M25b audit), with every heading and its sources.
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>")).replace(/&#39;/g, "&#x27;") // marked's apostrophe
+    for (const h of [...parsePost(slug, sources[`../content/blog/${slug}.md`]!).body.matchAll(/^## (.+)$/gm)].map((m) => m[1]!))
+      expect(main, h).toContain(reactText(h))
+    expect(main).toContain("Sources") // every post cites its sources
     expect(root).toContain("not investment, tax or legal advice")
     const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]!))
     expect(ld.find((d) => d["@type"] === "Article")).toEqual(JSON.parse(JSON.stringify(articleJsonLd(p))))

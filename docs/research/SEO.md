@@ -189,3 +189,45 @@ on each post, 70–82 elsewhere). `geo llmstxt`: valid.
   (`srcset`) is a change to the blog plugin; listed under M26 "Later".
 - **Freshness dates on `/`, `/fire`, `/security`** (`geo` content.freshness): the posts carry "Last checked"; the
   landing page has no date to show.
+
+## M25b: the second full audit (2026-12-02, after the owner's landing changes)
+
+Same method as above (production build served like the Worker, `geo` 1.2.1, Lighthouse 13.6.0), plus the
+`seo-schema`, `seo-sitemap` and `seo-geo` skills, a link check of every source the posts cite, and a wording pass
+over the posts, the landing page, `llms.txt` and the page metadata.
+
+**Found and fixed:**
+
+| Finding | Tool | Fix |
+|---|---|---|
+| Each blog post's body was not in `<main>` in the HTML: React's prerender outlined any finished Suspense boundary over ~12 KB, leaving a skeleton where the text belongs and the text in a hidden block at the end of the document, swapped in by an inline script. Google runs that script; GPTBot, PerplexityBot and ClaudeBot don't, so to them each post was ~1,500 characters (two headings, no sources). | `geo` (content.depth "too thin", readability, 0 outbound citations on 1,000-word posts) | `prerender(…, { progressiveChunkSize: Infinity })` in `entry-server.ts`. The CDSL post's extracted content went from 1,473 to 6,292 characters; `geo` composite 75 → 78 (content 45 → 56); the posts' "thin" and "long sentences" findings are gone. Tests: no `<template id="B:` or skeleton on any public page, and every `##` heading of each post inside `<main>` (10 failures on the old build). |
+| `/fire` described only its FAQ, not the calculator | `seo-schema`, `geo` (schema.article) | A `WebApplication` (free, runs in the browser, no rating); `/fire` schema score 75 → 88 |
+| The policy pages had no `<lastmod>` | `seo-sitemap` | `lastmod` = the effective date shown on the page (`NOTICE_VERSION`, 2026-11-26; the M25b edit there was styling only), with a test that the two agree |
+| Gold bonds missing from "added by hand" in the parents post, the landing FAQ (and its FAQPage data), the app's `featureList` and `llms.txt` | wording pass | Listed everywhere, as in the main guide and the Add asset window |
+| The holdings post called the CDSL guide "our post"; every other link says "guide" | wording pass | "Our guide to downloading a CDSL statement" |
+
+**Checked and fine:** every UI label the posts quote exists in the app ("Add asset" … "Add holdings statement", the
+seven tradebook brokers); sign-in (Google or an email link), AES-256 with a key per family, device list and key
+destruction match the app and the policy pages; no misspellings in the visible text of any page (Indian English kept:
+instalment, lakh, cancelled); JSON-LD on all 11 pages parses, has the required properties and absolute https URLs, no
+deprecated types, no ratings; FAQPage kept (no Google rich result since May 2026, still read by AI search); sitemap:
+11 URLs, all 200, canonical, indexable, no duplicates, listed in robots.txt; robots.txt allows the search and AI
+crawlers and blocks only `/api/`; `llms.txt` valid; no hydration errors on the posts, `/fire` or `/`.
+
+**Results after the fixes (final build):** Lighthouse SEO, accessibility and best practices 100 on all 11 pages;
+performance 99–100 on `/` (LCP 0.90 s mobile, 0.24 s desktop, CLS 0), `/fire` and the policy pages, 92–94 on the blog
+(LCP 3.0–3.4 s throttled mobile: the cover size, below; CLS 0 except 0.015 on the CDSL post, well inside "good").
+Lighthouse 13's agentic-browsing category is 75 everywhere (no ARD manifest, as before). `geo audit`: 78 (citability 83,
+technical 84, schema 84, content 56, platform 94); the only high findings are HTTPS on the local server and the named
+author.
+
+**Not fixed, and why:**
+- **Two cited sources refuse automated requests:** `nsdl.co.in/faqs/faq.php` (connection reset) and INDmoney's family
+  accounts page (403). Both look like bot protection, not dead pages; the owner should open them in a browser.
+- **Post titles are 72–83 characters with " · PocketFolio"**: Google cuts the brand suffix first; the question itself
+  fits. The titles were tuned in M26, so they stay.
+- **Dhan and Groww hints in the upload form** use shorter wording than the posts ("Statements → Holding summary" vs
+  Dhan's "Journal by Dhan → Statement & Reports → Holding Summary"). The posts follow the brokers' help pages; aligning
+  the in-app hints is app copy, not SEO, so it's left for a later milestone.
+- The rest is as in the first audit: HTTPS/HSTS (M16), named author (owner's decision), `/login` (noindex app
+  screen), `sameAs` (M30), blog cover `srcset`, freshness dates on `/`, `/fire`, `/security`.

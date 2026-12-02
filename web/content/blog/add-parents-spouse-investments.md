@@ -27,7 +27,7 @@ For each person, you need one or two files:
 
 PocketFolio can't read a statement issued by NSDL itself yet. If your father's demat account is only with NSDL, use his broker's holdings file instead.
 
-FD, PPF, EPF, gold and silver have no statement to upload. You type those in by hand.
+FD, PPF, EPF, gold, silver and gold bonds have no statement to upload. You type those in by hand.
 
 ## What if my parent rarely uses email?
 

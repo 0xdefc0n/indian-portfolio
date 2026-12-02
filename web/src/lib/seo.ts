@@ -4,7 +4,7 @@
 import { POSTS, type PostMeta } from "./blog"
 import { FIRE_FAQ } from "./fire-content"
 import { DESCRIPTION as LANDING_DESCRIPTION, HEADLINE, LANDING_FAQ } from "./landing"
-import { LEGAL } from "./legal"
+import { LEGAL, NOTICE_VERSION } from "./legal"
 
 export const SITE = {
   name: "PocketFolio",
@@ -157,12 +157,36 @@ export function softwareApplication() {
       "Mutual funds from CAMS and KFintech statements",
       "Shares, ETFs and funds from CDSL statements",
       "Broker holdings files from Zerodha, Groww and Dhan",
-      "FD, PPF, EPF, gold and silver added by hand",
+      "FD, PPF, EPF, gold, silver and gold bonds added by hand",
       "XIRR for each fund, person and the whole family",
       "A 0 to 100 benchmark score for funds and shares",
       "The shares inside your mutual funds",
       "FIRE calculator",
     ],
+    publisher: { "@id": `${SITE.origin}/#organization` },
+  }
+}
+
+/**
+ * /fire's tool, described as what it is: a free calculator that runs in the browser (M25b audit; the page had only its
+ * FAQPage). Like the app's, no rating.
+ */
+export function fireCalculator() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "@id": `${SITE.origin}/fire#calculator`,
+    name: "PocketFolio FIRE calculator",
+    url: abs("/fire"),
+    description:
+      "Works out your FIRE number, the age you could stop working and the monthly SIP you need, with Indian inflation and step-up SIPs. Runs in your browser; nothing you type is sent anywhere.",
+    applicationCategory: "FinanceApplication",
+    operatingSystem: "Web",
+    browserRequirements: "A current web browser.",
+    inLanguage: "en-IN",
+    isAccessibleForFree: true,
+    image: abs("/og/fire.png"),
+    offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
     publisher: { "@id": `${SITE.origin}/#organization` },
   }
 }
@@ -186,7 +210,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     description:
       "Work out your FIRE number, the age you could stop working and the SIP you need, with Indian inflation and step-up SIPs. Nothing you type leaves your browser.",
     image: shareImage("fire", "PocketFolio FIRE calculator for India"),
-    jsonLd: () => [faqPage(FIRE_FAQ)],
+    jsonLd: () => [fireCalculator(), faqPage(FIRE_FAQ)],
   },
   {
     path: "/privacy",
@@ -195,6 +219,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     title: "Privacy policy",
     description:
       "What PocketFolio keeps about your family, why, how it's encrypted, and how to download or delete it, in line with India's DPDP Act, 2023.",
+    lastmod: NOTICE_VERSION, // the texts' effective date, shown on the page
     image: shareImage("privacy", "PocketFolio privacy policy"),
   },
   {
@@ -204,6 +229,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     title: "Terms of use",
     description:
       "The terms for using PocketFolio: who can use it, what the figures mean, fair use, and why it isn't investment advice.",
+    lastmod: NOTICE_VERSION, // the texts' effective date, shown on the page
     image: shareImage("terms", "PocketFolio terms of use"),
   },
   {
@@ -213,6 +239,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     title: "Security",
     description:
       "How PocketFolio protects your family's data: AES-256 encryption with a key per family, statement PDFs deleted after reading, and deletion for good.",
+    lastmod: NOTICE_VERSION,
     image: shareImage("security", "How PocketFolio protects your family's data"),
   },
   ...blogPages(),
@@ -336,7 +363,7 @@ export function llmsTxt(pages: readonly PublicPage[] = PUBLIC_PAGES) {
     "",
     `> ${LANDING_DESCRIPTION}`,
     "",
-    "PocketFolio is a web app for Indian families. One person signs in and uploads each family member's statement (CAMS, KFintech or CDSL, or a broker holdings file from Zerodha, Groww or Dhan); FD, PPF, EPF, gold and silver are added by hand. It shows values at today's prices, XIRR, a benchmark score and the shares inside mutual funds. It is free today, shows analytics only and is not investment advice.",
+    "PocketFolio is a web app for Indian families. One person signs in and uploads each family member's statement (CAMS, KFintech or CDSL, or a broker holdings file from Zerodha, Groww or Dhan); FD, PPF, EPF, gold, silver and gold bonds are added by hand. It shows values at today's prices, XIRR, a benchmark score and the shares inside mutual funds. It is free today, shows analytics only and is not investment advice.",
     "",
     "## Pages",
     ...main.map(line),

@@ -155,7 +155,7 @@ export const LANDING_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: "Can I add shares from more than one broker, and FD, PPF, EPF or gold?",
-    a: "Yes. Holdings files from Zerodha, Groww and Dhan can be added alongside your statements, and FDs, PPF, EPF, gold and silver are added by hand.",
+    a: "Yes. Holdings files from Zerodha, Groww and Dhan can be added alongside your statements, and FDs, PPF, EPF, gold, silver and gold bonds are added by hand.",
   },
   {
     q: "How is XIRR calculated, and why does it differ from my app?",

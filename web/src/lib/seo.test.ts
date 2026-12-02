@@ -1,6 +1,7 @@
 // Public-page metadata (plan §21.2, M25a): head tags, robots.txt per environment, the sitemap, structured data.
 import { describe, expect, it } from "vitest"
 
+import { LEGAL, NOTICE_VERSION } from "@/lib/legal"
 import { headTags, llmsTxt, PUBLIC_NAV, PUBLIC_PAGES, robotsTxt, SITE, sitemapXml, structuredData } from "@/lib/seo"
 
 const page = PUBLIC_PAGES.find((p) => p.path === "/privacy")!
@@ -60,6 +61,14 @@ describe("the landing page (M25b)", () => {
     expect(types).toEqual(["Organization", "WebSite", "SoftwareApplication", "FAQPage"])
   })
 
+  it("/fire describes its calculator as a free WebApplication, then its FAQ (M25b audit)", () => {
+    const fire = PUBLIC_PAGES.find((p) => p.path === "/fire")!
+    const ld = [...headTags(fire, { indexable: true }).matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]!))
+    expect(ld.map((d) => d["@type"])).toEqual(["Organization", "WebSite", "WebApplication", "FAQPage"])
+    expect(ld[2]).toMatchObject({ url: `${SITE.origin}/fire`, offers: { price: "0", priceCurrency: "INR" }, isAccessibleForFree: true })
+    expect(ld[2]).not.toHaveProperty("aggregateRating")
+  })
+
   it("every public page has its own 1200 × 630 share image", () => {
     for (const p of PUBLIC_PAGES) expect(p.image, p.path).toMatchObject({ width: 1200, height: 630 })
     expect(new Set(PUBLIC_PAGES.map((p) => p.image!.path)).size).toBe(PUBLIC_PAGES.length)
@@ -76,6 +85,12 @@ describe("pages", () => {
   it("the sitemap lists every public page, once, on the production origin", () => {
     const locs = [...sitemapXml().matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])
     expect(locs).toEqual(PUBLIC_PAGES.map((p) => `${SITE.origin}${p.path}`))
+  })
+
+  it("the policy pages' <lastmod> is the effective date they show (M25b audit)", () => {
+    expect(new Date(`${LEGAL.effective} UTC`).toISOString().slice(0, 10)).toBe(NOTICE_VERSION)
+    for (const path of ["/privacy", "/terms", "/security"])
+      expect(sitemapXml()).toContain(`<loc>${SITE.origin}${path}</loc><lastmod>${NOTICE_VERSION}</lastmod>`)
   })
 
   it("paths, files and titles are unique, and descriptions fit a search snippet", () => {

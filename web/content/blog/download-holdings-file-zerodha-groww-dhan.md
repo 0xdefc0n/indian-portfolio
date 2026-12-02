@@ -15,7 +15,7 @@ Your broker's holdings statement is a spreadsheet of every share and ETF in your
 
 A holdings statement lists the shares and ETFs (funds that trade like shares) you hold at one broker. For each one it shows how many you have. Zerodha's and Groww's files also show your average buy price.
 
-The simplest way to add someone's shares to PocketFolio is their CDSL statement. It lists the shares in all of their demat accounts (where shares are kept). Our post on [downloading a CDSL statement](/blog/download-cdsl-statement) shows how to get it.
+The simplest way to add someone's shares to PocketFolio is their CDSL statement. It lists the shares in all of their demat accounts (where shares are kept). Our [guide to downloading a CDSL statement](/blog/download-cdsl-statement) shows how to get it.
 
 Use the broker's holdings statement instead in two cases:
 
