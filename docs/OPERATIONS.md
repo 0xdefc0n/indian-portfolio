@@ -41,12 +41,15 @@ None of these lines carry IDs, addresses or statement data (plan §0.1).
 Cloudflare Notifications can call a webhook. `POST /api/hooks/cloudflare` checks the `cf-webhook-auth` secret and
 posts the notification's name and text to the group. Anything without the secret gets a 404.
 
-Set up (dashboard → Notifications, or the API with a token that has Notifications: Edit):
-1. **Destinations → Webhooks → Create:** URL `https://<app host>/api/hooks/cloudflare`, secret =
-   `NOTIFY_WEBHOOK_SECRET`.
-2. **Billing Usage Alert,** one per product, at about 80% of what's included each month: container GiB-hours, D1 rows
-   read, R2 Class A operations. Delivery: the webhook.
-3. **Billing Budget Alert:** add the webhook to the existing policy.
+Set up on staging (owner, 2026-12-03; dashboard → account → Manage Account → Notifications, not Cloudflare One):
+- **Destination:** webhook "PocketFolio Telegram (staging)", URL `https://staging.pocketfolio.in/api/hooks/cloudflare`,
+  secret = `NOTIFY_WEBHOOK_SECRET`.
+- **Billing Usage Alerts** to that webhook, at ~80% of what Workers Paid includes each month: D1 rows read 20 billion,
+  D1 rows written 40 million, Workers standard requests 8 million, Workers standard CPU 24 million ms, Durable Objects
+  requests 800,000, R2 Class A operations 800,000, R2 storage 8 GB.
+- **Containers have no usage alert** in Cloudflare (not in the product list). The Billing Budget Alert (total spend)
+  is the only spend alarm for them, and it stays email-only (owner's choice).
+- **At M17:** create a production webhook (`https://pocketfolio.in/api/hooks/cloudflare`) and move these alerts to it.
 
 ## Incoming email → Telegram
 
