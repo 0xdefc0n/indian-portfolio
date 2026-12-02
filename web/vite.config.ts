@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 import { blog } from './blog-plugin.ts'
+import { devHome } from './dev-home.ts'
 
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [
@@ -13,6 +14,8 @@ export default defineConfig(({ isSsrBuild }) => ({
     tailwindcss(),
     // Blog posts from web/content/blog/*.md (plan §21.2, M26). Drafts only in the dev server, never in a build.
     blog({ dir: path.resolve(__dirname, 'content/blog') }),
+    // "/" in dev and preview: the landing page unless signed in, as the Worker does (M25b).
+    devHome({ root: __dirname }),
     // Not in the build-time prerender (`vite build --ssr`, plan §21.2): one service worker, from the browser build.
     !isSsrBuild &&
     // Installable app (plan §13A.1). The service worker precaches the app shell only; /api/* is never cached, so no

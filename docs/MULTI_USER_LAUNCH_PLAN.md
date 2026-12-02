@@ -2599,7 +2599,8 @@ encryption, and demo data only in every screenshot, image and post.
 - **"/" is two documents.** The prerender writes `dist/landing.html` with `<div id="root" data-page="/">`. In the
   browser, `/` renders the landing page only on that document and only if the app hasn't seen a session
   (`root.tsx` `Home`); anywhere else `/` is the app. Links to `/` from public pages are full page loads, so the Worker
-  decides.
+  decides. In `npm run dev` and `vite preview`, `web/dev-home.ts` makes the same choice by the same cookie (dev marks
+  the shell's #root; preview serves `dist/landing.html`), so `localhost:5173/` shows the landing page when signed out.
 - **Service worker:** `/` is no longer answered from the precache. It goes to the network (the Worker), with the app
   shell as the offline fallback (`precacheFallback`). `landing.html` and `og/` aren't precached. Checked headless with
   the service worker installed: reload `/` → landing page; `/fire` → wordmark → landing page; offline `/` → "You're
