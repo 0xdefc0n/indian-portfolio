@@ -124,7 +124,7 @@ const done = (page, file) => {
   return page.context().close()
 }
 
-// Post 2: the family view: everyone together, each member a tap away.
+// The main post and the parents post: the family view, everyone together, each member a tap away.
 {
   const page = await open("/")
   await page.getByText("Top holdings").first().waitFor()
@@ -135,55 +135,63 @@ const done = (page, file) => {
   const family = await page.locator("section", { has: page.getByRole("heading", { name: "Family", exact: true }) }).first().boundingBox()
   const gold = await page.getByText("Gold & silver", { exact: true }).first().locator("xpath=ancestor::*[contains(@class,'rounded')][1]").boundingBox()
   const x = family.x - 12
-  await page.screenshot({ path: file, clip: { x, y: family.y - 12, width: family.width + 24, height: gold.y + gold.height + 12 - (family.y - 12) } })
+  const clip = { x, y: family.y - 12, width: family.width + 24, height: gold.y + gold.height + 12 - (family.y - 12) }
+  await page.screenshot({ path: file, clip })
+  // The parents post shows the same view.
+  await page.screenshot({ path: out("add-parents-spouse-investments", "family-overview.png"), clip })
   await done(page, file)
 }
 
-// Post 5: the family-wide look-through, "Stocks you own through funds" (Insights).
+// The main post: "Add asset", then the upload form (a made-up file name; nothing is uploaded).
 {
   const page = await open("/")
   await page.getByText("Top holdings").first().waitFor()
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Insights" }).first().click()
-  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Stocks you own through funds" }) })
-  await panel.waitFor()
   await still(page)
-  await page.waitForTimeout(500)
-  const file = out("mutual-fund-overlap", "stocks-inside-funds.png")
-  await panel.screenshot({ path: file })
-  await done(page, file)
-}
-
-// Post 6: a fund's benchmark score in its details.
-{
-  const page = await open("/")
-  await page.getByText("Top holdings").first().waitFor()
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Assets" }).first().click()
-  await page.getByText(flexi.name).first().click()
+  await page.getByRole("button", { name: "Add asset" }).first().click()
   const dialog = page.getByRole("dialog")
-  const section = dialog.locator("section", { has: page.getByRole("heading", { name: "Benchmark score" }) })
-  await section.waitFor()
-  await still(page)
-  await section.scrollIntoViewIfNeeded()
+  await dialog.getByText("Mutual funds", { exact: true }).waitFor()
   await page.waitForTimeout(400)
-  const file = out("mutual-fund-benchmark-scorecard", "benchmark-score.png")
-  await page.screenshot({ path: file, clip: await around(page, [section], 20) })
+  await annotate(page, [
+    { target: dialog.getByRole("button", { name: /Mutual funds/ }), n: 1, pad: 4 },
+    { target: dialog.getByRole("button", { name: /Stocks & ETFs/ }), n: 2, pad: 4 },
+  ])
+  let file = out("track-family-mutual-funds-one-place", "add-asset.png")
+  await page.screenshot({ path: file, clip: await around(page, [dialog], 48) })
+  console.log(`shot: ${path.relative(web, file)}`)
+
+  await dialog.getByRole("button", { name: /Mutual funds/ }).click()
+  await dialog.locator("#u-file").setInputFiles({ name: "Asha-CAMS-statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%demo\n") })
+  await dialog.getByRole("button", { name: "Has a password? Add it" }).click()
+  await dialog.locator("#u-password").fill("Meera#2026")
+  await page.waitForTimeout(300)
+  await annotate(page, [
+    { target: dialog.locator('label[for="u-file"]').last(), n: 1, pad: 4 },
+    { target: dialog.locator("#u-password"), n: 2, pad: 4 },
+    { target: dialog.locator('button[type="submit"]'), n: 3, pad: 4 },
+  ])
+  file = out("track-family-mutual-funds-one-place", "upload-form.png")
+  await page.screenshot({ path: file, clip: await around(page, [dialog], 48) })
   await done(page, file)
 }
 
-// Post 8: the public calculator with the post's example (age 40, ₹1 lakh a month, stop at 55, plan until 90).
+// The broker post: "Stocks & ETFs" → "Broker file", with "Where to download a holdings statement" open.
 {
-  const page = await open("/fire#fire=1&a=40&fi=55&u=90&e=100000")
-  await page.getByText("You could be free at").first().waitFor()
+  const page = await open("/")
+  await page.getByText("Top holdings").first().waitFor()
   await still(page)
-  await page.waitForTimeout(600)
-  const marks = [
-    { target: page.getByLabel("Your age"), n: 1 },
-    { target: page.getByLabel("Monthly household spending today"), n: 2 },
-  ]
-  await annotate(page, marks).catch((e) => console.log(`fire marks skipped: ${e.message}`))
-  const file = out("fire-number-india", "fire-calculator.png")
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: file, clip: { x: 0, y: 60, width: 1280, height: 820 } })
+  await page.getByRole("button", { name: "Add asset" }).first().click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: /Stocks & ETFs/ }).click()
+  await dialog.getByRole("radio", { name: "Broker file" }).click()
+  await dialog.getByText("Where to download a holdings statement").click()
+  await page.waitForTimeout(400)
+  await annotate(page, [
+    { target: dialog.getByRole("radio", { name: "Broker file" }), n: 1, pad: 4, side: "top" },
+    { target: dialog.locator('label[for="u-file"]').last(), n: 2, pad: 4 },
+    { target: dialog.locator("details").first(), n: 3, pad: 4 },
+  ])
+  const file = out("download-holdings-file-zerodha-groww-dhan", "broker-upload.png")
+  await page.screenshot({ path: file, clip: await around(page, [dialog], 48) })
   await done(page, file)
 }
 

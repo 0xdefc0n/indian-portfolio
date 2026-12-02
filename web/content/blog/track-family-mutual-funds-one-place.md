@@ -1,110 +1,109 @@
 ---
-title: How to track your whole family's mutual funds and stocks in one place
-description: Compare MF Central, a CAS plus a spreadsheet, broker family views and upload-based trackers for seeing a family's mutual funds and shares together.
-date: 2026-12-01
-updated: 2026-12-01
+title: Track your whole family's mutual funds and shares in one place
+description: Upload each family member's mutual fund or demat statement to PocketFolio and see the whole family's wealth on one screen, with one login.
+date: 2026-12-02
+updated: 2026-12-02
 draft: true
-tags: [family, tracking, cas, statements]
+tags: [family, getting-started, mutual-funds]
 ---
 
-In many Indian families one person keeps track of the money: their own funds, a spouse's SIPs, a parent's old folios and a child's shares. Each of those people has a separate PAN, and the statements arrive in separate inboxes. This post compares the free ways to put that family's wealth in one view, with what each one does well and where it falls short.
+You can see your whole family's mutual funds and shares in one place by uploading each person's statement to PocketFolio. One login holds everyone, and your parents or spouse don't need to sign up for anything.
 
-*Last checked: 1 December 2026.*
+*Last checked: 2 December 2026.*
 
-## What are the free ways to see a family's mutual funds and shares together?
+## How does it work?
 
-There are four common routes: MF Central, a consolidated account statement (CAS) for each person plus a spreadsheet, a broker's family view, and a tracker that reads uploaded statements. None of them does everything.
+You do the same thing for each person in the family:
 
-| Route | What it covers | Family members | What each person must do | Main limits |
-|---|---|---|---|---|
-| [MF Central](https://www.mfcentral.com/) | Mutual funds only, all fund houses, by PAN | One login per PAN | Sign up with their PAN and the mobile number registered in their folios | No shares; no family view in its FAQs |
-| CAS per person + spreadsheet | Whatever the statements show: funds, and shares too if you use the NSDL/CDSL CAS | Unlimited, one tab or column per person | Request a CAS (or receive it by email) | All typing and formulas are yours |
-| Broker family view (e.g. [Zerodha Console](https://support.zerodha.com/category/console/profile/account/articles/family-account)) | Holdings at that broker | Up to 10 linked Zerodha accounts | Have an account at that broker and approve the link | Nothing held elsewhere |
-| PocketFolio | Mutual funds, shares and ETFs from uploaded statements, plus FD, PPF, EPF and gold typed in | One login for the family, one entry per PAN | Nothing, if you can get their statement PDF | Upload only, no automatic fetching |
+1. Download their statement. This is a PDF from CAMS, KFintech or CDSL, or a file from their broker.
+2. Upload it in PocketFolio with the "Add asset" button.
+3. Open the dashboard. That person now shows up next to everyone else.
 
-## Does MF Central show the whole family?
+PocketFolio works in your phone's browser, so there is nothing to install. You can add it to your home screen if you like. You sign in with Google, or with a one-time link sent to your email.
 
-No. MF Central shows one investor's mutual funds across all fund houses, and you sign in as that investor. For a family of four, that means four separate logins.
+## What do I need for each person?
 
-MF Central was set up by the two registrars, CAMS and KFintech. Its [FAQ](https://app.mfcentral.com/links/faq) says it covers "all your Mutual Fund Folios having the same PAN/PEKRN and Registered Mobile Number", in demat and non-demat form. You register with a PAN and the mobile number on your folios, and confirm with an OTP. We did not find any feature for adding a family member's PAN to your own login.
+Each person needs a statement for their mutual funds. If they also own shares, add a second one for those.
 
-What it does well:
+- For mutual funds, get a CAS (a statement of all your mutual funds) from CAMS or KFintech. It covers every fund house, even if the person has no demat account (where your shares are kept). It goes to the email on their folios (their accounts with each fund house). Here is [how to download it from CAMS or KFintech](/blog/download-mutual-fund-statement-cams-kfintech).
+- For shares and ETFs, get a CDSL statement. If it also lists an NSDL demat account, PocketFolio reads that part too. Here is [how to download your CDSL statement](/blog/download-cdsl-statement).
+- If a CDSL statement isn't possible, use a holdings file from Zerodha, Groww or Dhan. Here is [how to download your holdings file](/blog/download-holdings-file-zerodha-groww-dhan).
 
-1. It is the official record of your folios, and you can raise service requests (bank, nominee, email changes) there.
-2. You can see a summary CAS on screen straight away and download it. A detailed CAS, with every transaction, is prepared and placed on its Downloads page.
-3. It shows unclaimed payouts against your folios.
+PocketFolio can't read a statement issued by NSDL itself yet. If someone's demat account is only with NSDL, add their shares with their broker's holdings file.
 
-What to know: its FAQ says sign-in by email is "not available at this point in time", so a folio with only an email address on it needs the mobile number added first. It also shows only mutual funds. Shares are not covered.
+FD, PPF, EPF, gold, silver and gold bonds have no statement to upload. You type those in by hand.
 
-## How do you get each family member's statement?
+You never type anyone's PAN (their income tax ID) into a form. PocketFolio reads the PAN printed on each statement. It files the statement under the right person, and creates that person if they're new.
 
-Ask for a consolidated account statement (CAS) for each person. There are two kinds, and either works:
+## How do I add a statement?
 
-1. **CAMS + KFintech CAS (mutual funds).** On the [CAMS CAS page](https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement) or the [KFintech CAS page](https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement), choose Summary or Detailed, enter the email ID registered in the folios, and set a password for the PDF. The statement is emailed only to the address registered in the folios, so it goes to that person's inbox, not yours.
-2. **NSDL or CDSL CAS (shares and funds).** If the person has a demat account, a depository CAS lists demat holdings and mutual fund folios together. [NSDL](https://nsdl.com/investor/know-your-cas) sends it monthly when there were transactions, and every six months when there were none.
-3. **MF Central (mutual funds, no email needed).** Sign in with the person's PAN and the OTP on their registered mobile, then download the summary or detailed CAS.
+1. Tap "Add asset".
+2. Pick "Mutual funds" for a CAMS, KFintech or CDSL PDF. Pick "Stocks & ETFs" for a CDSL PDF or a broker file.
 
-Our guide to [downloading a CAS and opening it](/blog/cas-statement-download-password) covers the password rules. If funds appear on both kinds of statement, [this post explains why](/blog/cams-kfintech-nsdl-cdsl-cas-difference).
+![PocketFolio's Add asset window. "Mutual funds" (CAMS, KFintech or CDSL PDF) is marked 1 and "Stocks & ETFs" (CDSL PDF or broker file) is marked 2. Fixed deposit, PPF, EPF, Gold, Silver and Gold bonds sit below under "Enter by hand".](add-asset.png "Step 2: pick Mutual funds or Stocks & ETFs. Demo family, made-up figures.")
 
-### What if a parent doesn't really use email?
+3. Under "Statement PDF", choose the file from your phone or computer.
+4. If the PDF has a password, tap "Has a password? Add it" and type it in.
+5. Tap "Add statement".
 
-This is common, and there are three practical ways round it:
+![The Add mutual funds form. The "Statement PDF" box holds a file called Asha-CAMS-statement.pdf (1), the "PDF password" box shows dots (2), and the "Add statement" button is marked 3.](upload-form.png "Steps 3 to 5: choose the PDF, add its password, then tap Add statement. Demo data.")
 
-1. **Use MF Central on their phone.** Sit with them, sign up with their PAN and the OTP that comes to their registered mobile, and download the CAS. You do not need their email for this.
-2. **Check which email is on their folios.** Sometimes it is an old address they no longer open. CAMS's page points to its CAMServ chatbot and GoGreen service for updating the email online.
-3. **Visit a branch.** MF Central's FAQ says that if someone has neither the registered mobile nor a password, they should visit the nearest CAMS or KFintech branch to update the mobile number.
+PocketFolio first tries the PANs of family members it already knows as the password. A CDSL statement's password is the holder's PAN in capitals. So once that person is in PocketFolio, their CDSL statement often opens by itself. The password is used once to open the file and is never saved.
 
-For shares, the depository CAS goes to the email registered with the demat account. If the broker has an old email on file, update it with the broker first.
+While it works, you'll see "Uploading", then "Reading statement", then "Updating dashboard".
 
-## Is a spreadsheet good enough?
+A broker file has no PAN in it, so PocketFolio asks whose file it is. When that person's CDSL or CAMS statement comes in later, it asks "Is this the same person?" Say yes to join the two.
 
-For many families, yes. A Google Sheet or Excel file with one tab per person is free, works with any broker or fund house, and you can see every formula. AMFI publishes [every scheme's NAV](https://www.amfiindia.com/net-asset-value) daily, so you can look up current values.
+## What will I see after uploading?
 
-The cost is time. You type in every purchase from each CAS, keep NAVs and share prices current, and redo the totals after each SIP instalment. Returns are the hardest part: one XIRR across several people needs every cash flow in one column with its date. Our post on [XIRR for SIPs and the whole family](/blog/xirr-sip-family) walks through it.
+The Family card shows "Everyone", the whole family's total. Below it, each person has their own value and share of the family.
 
-A spreadsheet also tends to live on one person's laptop. If that person is unavailable, the rest of the family may not know it exists.
+![PocketFolio's Family card for a demo family. "Everyone" shows the total for 2 members. Asha and Vikram each show their value and their share of the family. Below, "Where it's invested" splits the money into Mutual funds, Stocks & ETFs, FD, PPF & EPF, and Gold & silver.](family-overview.png "Everyone first, then each person. Demo family, made-up figures.")
 
-## What does a broker's family view show?
+The money is split into mutual funds, stocks and ETFs, FD, PPF and EPF, and gold. You also see returns and XIRR (your yearly return, counting when you invested). XIRR is shown for each fund, each person and the whole family. Your SIPs are listed too.
 
-A broker's family view shows the holdings of linked accounts at that broker, and nothing held elsewhere.
+Values update every day from AMFI's fund prices and from market prices. New purchases appear when you upload a newer statement. PocketFolio doesn't fetch statements for you or link to any account.
 
-Zerodha's [support page](https://support.zerodha.com/category/console/profile/account/articles/family-account) says you can link up to 10 accounts. To link one, you enter the family member's Kite user ID, PAN, and mobile number or email. They get a verification link, valid for 2 hours, and must log in to Console to approve. The page says "You can only view holdings at a family level", and Zerodha's [announcement](https://zerodha.com/z-connect/console/introducing-family-portfolio-view-on-console) describes it as view-only.
+## How is this different from other family apps?
 
-This works well if everyone in the family already trades through the same broker. It does not help with a parent's funds bought through a bank, an agent or directly from a fund house, or with shares at a second broker.
+In many family apps, each member needs their own account. That is hard when a parent doesn't use apps. This table uses each app's own pages, as of December 2026.
 
-## Where does PocketFolio fit, and where is it weaker?
+| App | How family members are added | What it covers | Cost |
+|---|---|---|---|
+| [MF Central](https://www.mfcentral.com/) | [Each person signs up](https://app.mfcentral.com/investor/signup) separately, with their own PAN and an OTP | One person's mutual funds, all fund houses | Not stated on its site |
+| [Zerodha Console](https://support.zerodha.com/category/console/profile/account/articles/family-account) | Each member has a Zerodha account and approves by SMS link | Up to 10 Zerodha accounts, view only | [No charge](https://zerodha.com/z-connect/console/introducing-family-portfolio-view-on-console) |
+| [Groww](https://groww.in/updates/family-account) | Each member gives an OTP and their Groww PIN | Their Groww accounts, on your phone | Not stated on the page |
+| [INDmoney](https://www.indmoney.com/networth/family-accounts) | Each member has an INDmoney account and accepts your request | What each member tracks in their own account | Free |
+| [MProfit](https://www.mprofit.in/investors) | It tracks every PAN in your family | Shares, funds, bonds and more | From ₹18,000 a year |
+| [Portfolio360](https://www.portfolio360.co.in/pricing) | A view for spouse and parents, on the Pro plan | Statement and broker file imports | Pro is ₹1,499 a year |
+| PocketFolio | You upload their statements, and they don't sign up | Mutual funds and shares from statements, plus FD, PPF, EPF and gold typed in | Free today |
 
-It reads the same statements described above. You upload a CAMS or KFintech CAS, an NSDL or CDSL CAS, or a broker holdings statement. It tries each family member's PAN as the PDF password, reads the holder's PAN from the statement and files it under that person. Nobody else in the family needs an account.
+Each of these does some things well. MF Central is the official site from CAMS and KFintech, where you can change a bank mandate or contact details. Zerodha's Console has [tax reports](https://zerodha.com/z-connect/updates/tax-filing-simplified-with-zerodha-consoles-tax-reports) for filing returns. MProfit makes ITR-ready capital gains reports. Portfolio360's free plan takes unlimited statement and broker imports. INDmoney's family view is free and covers many kinds of assets, from bank balances to EPF.
 
-It then values everything at the latest NAV and share price, works out XIRR per fund, per person and for the whole family, and shows which companies the family owns through its funds. FD, PPF, EPF and gold are typed in by hand. Statement PDFs are deleted after reading, and passwords are not stored; the [security page](/security) has the details.
+## What can't PocketFolio do yet?
 
-![PocketFolio's family view for a demo family: an Everyone total at the top, each person's value and share of the family below it, then the money split into mutual funds, stocks and ETFs, FD/PPF/EPF, and gold and silver.](family-overview.png "One family view: everyone together, each person a tap away. Demo family, made-up figures.")
+- It works by upload only. To see new purchases, you upload a newer statement.
+- It can't read NSDL's own statement yet. Use the broker's holdings file instead.
+- It doesn't make tax reports or give advice.
+- It's free today. Some features may become paid later, and PocketFolio will say which ones first.
 
-Where it is weaker than the other routes:
+## Is my family's data safe?
 
-1. **Upload only.** It does not fetch statements for you and does not link to any account. Units bought after a statement's date appear when you upload a newer statement.
-2. **Not an official record.** MF Central and your registrar remain the source of truth, and service requests (changing a bank account, adding a nominee) still happen there.
-3. **No tax reports.** It shows long-term and short-term units for information, but it does not produce capital-gains statements.
-4. **Free today.** Some features may become paid later.
+The statement PDF is deleted after PocketFolio reads it. Your data is encrypted (AES-256), with a separate key for each family. PocketFolio doesn't read your email or SMS. The [security page](/security) has the details.
 
-## Which route suits which family?
-
-Take Asha, who looks after her own funds, her husband Vikram's, and her parents'. Her parents hold ₹8 lakh across five fund houses, bought over twenty years.
-
-- If everyone holds everything at one broker, the broker's family view is the least work.
-- If there are a handful of folios and Asha likes control, a CAS for each person and a spreadsheet is enough.
-- For her parents' service requests, such as updating a nominee or bank account, MF Central is the right place either way.
-- If the family's wealth is spread across several brokers, fund houses and people, and her parents will not install an app, collecting one CAS per person and uploading them to a single tracker saves the typing.
-
-Many families end up using two of these together: MF Central for paperwork, and a spreadsheet or tracker for the combined view.
+If you look after your parents' or spouse's money, read [how to add their investments](/blog/add-parents-spouse-investments). When you're ready, [sign in here](/login).
 
 ## Sources
 
 - [MF Central home page](https://www.mfcentral.com/)
-- [MF Central FAQs (coverage, sign-in, CAS, unclaimed payouts)](https://app.mfcentral.com/links/faq)
-- [CAMS: CAS - CAMS + KFintech request page](https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement)
-- [KFintech: Consolidated Account Statement request page](https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement)
-- [NSDL: Know your CAS](https://nsdl.com/investor/know-your-cas)
-- [AMFI: Net Asset Value](https://www.amfiindia.com/net-asset-value)
+- [MF Central sign up](https://app.mfcentral.com/investor/signup)
 - [Zerodha support: linking family accounts](https://support.zerodha.com/category/console/profile/account/articles/family-account)
 - [Zerodha Z-Connect: family portfolio view on Console](https://zerodha.com/z-connect/console/introducing-family-portfolio-view-on-console)
+- [Zerodha Z-Connect: tax reports on Console](https://zerodha.com/z-connect/updates/tax-filing-simplified-with-zerodha-consoles-tax-reports)
+- [Groww: family account](https://groww.in/updates/family-account)
+- [INDmoney: family accounts](https://www.indmoney.com/networth/family-accounts)
+- [MProfit: plans for investors](https://www.mprofit.in/investors)
+- [Portfolio360: pricing](https://www.portfolio360.co.in/pricing)
+- [CAMS: consolidated account statement](https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement)
+- [KFintech: consolidated account statement](https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement)
+- [CDSL: CAS login](https://www.cdslindia.com/CAS/LoginCAS.aspx)

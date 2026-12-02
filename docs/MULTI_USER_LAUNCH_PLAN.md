@@ -2519,6 +2519,23 @@ encryption, and demo data only in every screenshot, image and post.
 **As built (M26, blog):**
 - **Owner's decisions (2026-12-01):** draft all 8 posts from M23's list; the byline is "the PocketFolio team" (the
   Article's author is the `Organization`), no personal name.
+- **Owner's decisions (2026-12-02), replacing the post list:**
+  - **Only posts that help someone start using PocketFolio,** in the easiest language, with plain titles built on the
+    main point: the whole family's mutual funds and shares in one place.
+  - **Five posts:**
+    - the family tracker (with a dated, facts-only comparison table naming MF Central, Zerodha, Groww, INDmoney,
+      MProfit and Portfolio360);
+    - the CAMS/KFintech statement;
+    - the CDSL statement;
+    - the Zerodha/Groww/Dhan holdings statement;
+    - adding parents' and a spouse's investments.
+  - **The 8 earlier drafts are removed** (they're in git history).
+  - **Wording:** the posts say "you never type a PAN", not "no PAN needed", because a CDSL password is the PAN. Nor do
+    they claim every other app is paid: several family views are free.
+  - **NSDL:** statements issued by NSDL aren't read yet (§20). The posts say so, and point NSDL-only accounts to the
+    broker file.
+  - **Writing rules:** from the writing skills reviewed in `docs/research/BLOG_REVIEW.md`. blader/humanizer is the
+    candidate to install, with the owner's OK.
 - **Posts are Markdown** in `web/content/blog/<slug>.md` (how to write one: `web/content/blog/README.md`). Front matter:
   `title`, `description`, `date`, `updated`, `draft`, `tags`. A malformed post fails the build.
 - **The build step** is a Vite plugin (`web/blog-plugin.ts`, pure parts in `web/src/lib/blog-source.ts`, using

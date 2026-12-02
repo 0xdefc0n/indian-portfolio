@@ -38,12 +38,11 @@ Each post's images live in a folder named after it: `fire-number-india/`.
   - Make images at 2× (`deviceScaleFactor: 2`). The build converts them to WebP and shows them at half their pixels.
   - A missing file, missing alt text, or a path outside the folder fails the build.
 - **Screenshots:**
-  - Official sites: `scripts/blog-shots/official.mjs`. It fills in example values only (`asha@example.com`,
+  - Official sites (CAMS, KFintech, CDSL): `scripts/blog-shots/official.mjs`. It fills in example values only (`asha@example.com`,
     `ABCDE1234F`) and never submits anything. Re-run it when a site changes, and update the date in the caption.
   - PocketFolio itself: `scripts/blog-shots/app.mjs`, from demo data only. That means made-up people, real company
     names with made-up weights, and generic fund names, so no real fund is shown with invented returns. Never use a real
     account.
-  - Drawn figures: `scripts/blog-shots/figures.mjs`.
-  - All three scripts mark fields with `scripts/blog-shots/annotate.mjs`: a gold outline plus a number that matches the
+  - Both scripts mark fields with `scripts/blog-shots/annotate.mjs`: a gold outline plus a number that matches the
     step in the post.
 - **A draft's images never ship.** They are emitted only for published posts.

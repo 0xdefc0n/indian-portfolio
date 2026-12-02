@@ -1,10 +1,10 @@
-// Screenshots of official CAS and MITRA pages for the blog (M26), marked up with the step numbers the posts use.
+// Screenshots of the official CAS pages for the blog (M26), marked up with the step numbers the posts use.
 // Example values only (asha@example.com, ABCDE1234F, a made-up password that shows as dots). The script fills a few
 // fields and picks options so the reader sees what to choose; it never submits a form, never touches a captcha, never
 // signs in. Each page is opened once per run, so run it only when a site changes.
 //
 //   PLAYWRIGHT=<path to playwright> CHROME=<chromium executable> node scripts/blog-shots/official.mjs [name…]
-// Names: cams kfintech nsdl cdsl mitra-link mitra. No names = all. Writes PNGs (2×) into content/blog/<slug>/.
+// Names: cams kfintech cdsl. No names = all. Writes PNGs (2×) into content/blog/<slug>/.
 import { writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -16,8 +16,8 @@ const web = path.resolve(here, "../..")
 const out = (slug, file) => path.join(web, "content/blog", slug, file)
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? "playwright")
 
-const CAS = "cas-statement-download-password"
-const PARENTS = "find-parents-mutual-funds-shares"
+const MF = "download-mutual-fund-statement-cams-kfintech"
+const CDSL = "download-cdsl-statement"
 const EMAIL = "asha@example.com"
 const PAN = "ABCDE1234F"
 const PASSWORD = "Meera#2026" // the post's own example; password boxes show it as dots
@@ -95,7 +95,7 @@ async function shoot(page, file, locators, { margin = 40, left = 60, top = margi
 }
 
 const SHOTS = {
-  // CAS post, "How do I get a CAS from CAMS?", steps 2–5
+  // Mutual fund statement post, CAMS steps 2–5
   async cams(page) {
     await page.goto("https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement", { waitUntil: "domcontentloaded", timeout: 90000 })
     await page.waitForSelector("#password", { timeout: 60000 })
@@ -119,10 +119,10 @@ const SHOTS = {
     await check({ type, period, listing, email, pws, submit })
     await annotate(page, [{ target: type, n: 2 }, { target: period, n: 2 }, { target: listing, n: 3 }, { target: email, n: 4 }, { target: pws, n: 5 }])
     const heading = page.getByText("STATEMENT TYPE", { exact: false }).first()
-    await shoot(page, out(CAS, "cams-cas-form.png"), [heading, type, period, listing, email, pws, submit], { top: 16, bottom: 14 })
+    await shoot(page, out(MF, "cams-cas-form.png"), [heading, type, period, listing, email, pws, submit], { top: 16, bottom: 14 })
   },
 
-  // CAS post, "How do I get a CAS from KFintech?", steps 2–4
+  // Mutual fund statement post, KFintech steps 2–4
   async kfintech(page) {
     await page.goto("https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement", { waitUntil: "commit", timeout: 120000 })
     await page.waitForSelector("#txtEmailId", { timeout: 90000 })
@@ -145,26 +145,10 @@ const SHOTS = {
     const captcha = page.locator("#CaptchaInput")
     await check({ type, choice, email, pw, rpw, captcha })
     await annotate(page, [{ target: choice, n: 2 }, { target: email, n: 3 }, { target: pw, n: 4 }, { target: rpw, n: 4 }, { target: captcha, n: 4 }])
-    await shoot(page, out(CAS, "kfintech-cas-form.png"), [choice, email, pw, rpw, captcha], { top: 14, bottom: 24, cdp: true })
+    await shoot(page, out(MF, "kfintech-cas-form.png"), [choice, email, pw, rpw, captcha], { top: 14, bottom: 24, cdp: true })
   },
 
-  // CAS post, "How do I get my NSDL eCAS?", step 1
-  async nsdl(page) {
-    await page.goto("https://nsdlcas.nsdl.com/ecas/ecas.php", { waitUntil: "domcontentloaded", timeout: 90000 })
-    await page.waitForSelector("#casId", { timeout: 60000 })
-    await page.waitForTimeout(3000)
-    await hideFloating(page)
-    await page.locator("#panId").fill(PAN)
-    const casId = page.locator("#casId")
-    const pan = page.locator("#panId")
-    const captcha = page.locator("#captcha_code")
-    const heading = page.getByText("SUBSCRIBE TO e-CAS", { exact: false }).first()
-    const submit = page.locator("#submitBtn")
-    await annotate(page, [{ target: casId, n: 1 }, { target: pan, n: 1 }, { target: captcha, n: 1 }])
-    await shoot(page, out(CAS, "nsdl-ecas-subscribe.png"), [heading, casId, pan, captcha, submit], { top: 24, bottom: 24, margin: 60 })
-  },
-
-  // CAS post, "How do I get my CDSL eCAS?", step 2
+  // CDSL post, the login step
   async cdsl(page) {
     await page.goto("https://www.cdslindia.com/CAS/LoginCAS.aspx", { waitUntil: "domcontentloaded", timeout: 90000 })
     await page.waitForSelector("#txtpan", { timeout: 60000 })
@@ -176,39 +160,9 @@ const SHOTS = {
     const submit = page.locator("#btnSubmit")
     const robot = page.locator("iframe[src*='recaptcha/api2/anchor']")
     await annotate(page, [{ target: row("txtpan"), n: 2 }, { target: row("txtboid"), n: 2 }, { target: row("txtdob"), n: 2 }])
-    await shoot(page, out(CAS, "cdsl-cas-login.png"), [title, row("txtpan"), row("txtboid"), row("txtdob"), robot, submit], { top: 24, bottom: 24 })
+    await shoot(page, out(CDSL, "cdsl-cas-login.png"), [title, row("txtpan"), row("txtboid"), row("txtdob"), robot, submit], { top: 24, bottom: 24 })
   },
 
-  // Parents post, "What is MITRA?", step 1: the link on MF Central's home page
-  async "mitra-link"(page) {
-    await page.goto("https://www.mfcentral.com/", { waitUntil: "domcontentloaded", timeout: 90000 })
-    await page.waitForTimeout(5000)
-    const link = page.locator("a[href*='links/mitra']").filter({ visible: true }).first()
-    await annotate(page, [{ target: link, n: 1 }])
-    // The nav items sit close together, so the badge goes under the outline here instead of beside it.
-    await page.evaluate(() => {
-      const [ring, badge] = document.querySelectorAll("[data-pf-mark]")
-      const r = ring.getBoundingClientRect()
-      Object.assign(badge.style, { left: `${r.left + scrollX + r.width / 2 - 14}px`, top: `${r.bottom + scrollY + 8}px` })
-    })
-    await page.evaluate(() => window.scrollTo(0, 0))
-    const b = await link.boundingBox()
-    await page.screenshot({ path: out(PARENTS, "mfcentral-mitra-link.png"), fullPage: true, clip: { x: 0, y: 0, width: page.viewportSize().width, height: Math.round(b.y + b.height + 70) } })
-    console.log("wrote", path.relative(web, out(PARENTS, "mfcentral-mitra-link.png")))
-  },
-
-  // Parents post, "What is MITRA?", step 2: the PAN box MITRA asks for first
-  async mitra(page) {
-    await page.goto("https://app.mfcentral.com/links/mitra", { waitUntil: "domcontentloaded", timeout: 90000 })
-    await page.waitForSelector("#textinput", { timeout: 60000 })
-    await page.waitForTimeout(3000)
-    // Left empty: MITRA checks the PAN as you type, and the example PAN would show a red "not valid" line.
-    const field = page.locator("#textinput")
-    const title = page.getByText("MITRA", { exact: true }).first()
-    const proceed = page.locator("#submit-id")
-    await annotate(page, [{ target: field, n: 2 }])
-    await shoot(page, out(PARENTS, "mitra-pan.png"), [title, field, proceed], { top: 32, bottom: 40, margin: 24, left: 80 })
-  },
 }
 
 const only = process.argv.slice(2)

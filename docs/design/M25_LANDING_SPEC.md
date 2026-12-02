@@ -47,6 +47,9 @@ glass cards, dark first with the theme toggle. No new colours: the security stri
 - **Sub (desktop):** "Upload each person's statement from CAMS, KFintech, NSDL or CDSL. You'll see their mutual funds,
   shares, deposits and gold together, valued at today's prices. Nobody else in the family has to install anything."
   The phone uses a shorter version of the same text.
+  **Correction (2026-12-02, M26):** statements issued by NSDL aren't read yet (plan §20 lists an NSDL CAS parser as
+  later); a CDSL statement is read, including any NSDL accounts listed in it. Until an NSDL parser exists, M25b says
+  "from CAMS, KFintech or CDSL, or a file from their broker" instead of "CAMS, KFintech, NSDL or CDSL".
 - **Under the hero buttons:** "Sign in with Google or a one-time email link. Nothing to install."
 - **Security strip.** Every point is something the code already does; the strip never claims more:
   - AES-256 encryption, with a separate key for each family.

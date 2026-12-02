@@ -1,137 +1,118 @@
 # Blog drafts: what to check before each goes live (M26)
 
-All 8 posts are in `web/content/blog/` with `draft: true`. Each goes live only after the owner's OK.
+**Owner, 2026-12-02:** keep only posts that help someone start using PocketFolio, written in the easiest language,
+with plain titles built on the main point: one place for the whole family's mutual funds and shares.
 
-- **To read one in the real page:** `cd web && npm run dev`, then open `http://localhost:5173/blog`.
-- **To publish:** set `draft: false` and set `date` and `updated` to the day it goes live.
-  - A link from a published post to a post that is still a draft shows as plain text until that post is published too.
-- Every claim was checked against the official page on 1 December 2026 where one could be fetched.
-- Below are the points that couldn't be confirmed, or where official sources disagree. Each post says so in its text
-  where it matters.
+The five posts are in `web/content/blog/`, each with `draft: true`. A post goes live only after the owner's OK.
 
-## Images (all posts)
+**To read them in the real page:** `cd web && npm run dev`, then open `http://localhost:5173/blog`. Drafts carry a
+"Draft" note.
 
-- **Covers:** every post has one in the app's style. It is also the picture shown when the post is shared.
-- **Screenshots:**
+**To publish one:**
+- Set `draft: false`, and set `date` and `updated` to the day it goes live.
+- A link to a post that is still a draft shows as plain text until that post is published too.
 
-  | Post | Images |
-  |---|---|
-  | 1 | CAMS form, KFintech form, NSDL e-CAS subscribe page, CDSL CAS login (official sites, example values only, nothing submitted) |
-  | 2 | PocketFolio's family view (demo family) |
-  | 4 | The XIRR spreadsheet, as a drawn figure |
-  | 5 | "Stocks you own through funds" (demo family) |
-  | 6 | A fund's benchmark score (demo, matches the post's 68 example) |
-  | 7 | MF Central's MITRA link and MITRA's PAN screen |
-  | 8 | The FIRE calculator with the post's example |
+The first eight drafts (XIRR, overlap, benchmark, FIRE, a parent's investments after a death, and the three statement
+explainers) were removed. They are in git history before this change.
 
-  Post 3 has only its cover.
-- **To fix:** in the KFintech screenshot the outlines cross the small "Enter Email ID" and "Enter Password" labels. The
-  script is fixed, but repeat automated visits to KFintech were blocked here. To replace the image, run once:
-  `cd web && PLAYWRIGHT=… CHROME=… node scripts/blog-shots/official.mjs kfintech`.
-- **Captcha pictures:** the NSDL and KFintech screenshots show the site's captcha picture. It's harmless, but say if
-  you'd rather have it blurred.
-- **Step text changed to match the live pages:**
-  - Post 1, KFintech step 2: the "With zero balance folio" box appears only for Summary. Detailed asks for a period
-    instead.
-  - Post 7, MITRA step 2: the page asks for "PAN/PEKRN".
-- **Not changed, for you to decide:** post 7 says "The KFintech CAS page offers the same statement". KFintech's
-  Detailed CAS has no zero-balance option, unlike CAMS's.
-- **Post 5:** the post now calls the view by its name in the app, "Stocks you own through funds", under Insights.
+## How they were written
 
-## 1. `cas-statement-download-password`: download your CAS and open it
+- **Rules:** a 41-point checklist for these readers, merged from the writing skills reviewed on 2026-12-02 (see
+  below):
+  - short sentences, about 10 to 12 words on average;
+  - every term explained the first time it appears;
+  - numbered steps that use the exact button names;
+  - no "AI" phrasing and no dashes.
 
-The password rules are now taken from the official pages only:
+  Every post passed a word-and-pattern check.
+- **Steps:** they match the numbered markers on the screenshots and the app's own labels ("Add asset", "Statement PDF",
+  "Has a password? Add it", "Add statement").
+- **Facts:** checked on official pages on 2 December 2026, with a Sources list in each post.
 
-| Statement | Password |
+## Two things the posts state openly
+
+- **NSDL:** PocketFolio can't yet read a statement issued by NSDL. It reads a CDSL statement, including any NSDL
+  accounts listed in it.
+  - Someone whose demat is only with NSDL uses their broker's holdings file.
+  - This also corrected the blog's call-to-action box, which had said "NSDL". The M25a landing copy had the same
+    mistake; a correction note is now in `docs/design/M25_LANDING_SPEC.md`.
+- **PAN:** the posts say "you never type a PAN into a form", not "no PAN needed". An NSDL/CDSL statement's password
+  is the PAN in capitals.
+
+## Per post: what to check
+
+### 1. `track-family-mutual-funds-one-place`: "Track your whole family's mutual funds and shares in one place"
+
+- **The comparison table:** MF Central, Zerodha Console, Groww, INDmoney, MProfit and Portfolio360. Each row links the
+  app's own page, "as of December 2026".
+  - **Left out, because their own pages didn't confirm the facts:** Kuvera (cost and coverage) and PowerUp (current
+    price).
+  - **MF Central:** the cost is "Not stated on its site", because no official page says it's free. Its sign-up steps
+    came from text inside its app page, because the FAQ page wouldn't load.
+  - **Zerodha:** "No charge" comes from a Zerodha staff reply on its own Z-Connect post.
+- **The title has no "free":** PocketFolio is free today but may charge later (FAQ 6), so "free" appears in the text
+  as "Free today".
+
+### 2. `download-mutual-fund-statement-cams-kfintech`
+
+- **CAMS "Specific Period":** it's unconfirmed how far back "From Date" goes. The post says to start from the year you
+  first invested.
+- **Minors' folios:** the post quotes AMFI's rule that they aren't consolidated. It's unconfirmed whether the CAMS and
+  KFintech emailed statements leave them out.
+- **The KFintech screenshot:** its outlines cross three small labels. Replace it with
+  `node scripts/blog-shots/official.mjs kfintech`. Repeat automated visits to KFintech were blocked here.
+
+### 3. `download-cdsl-statement`
+
+- **After "Submit":** the OTP step and "pick the month, download" come from broker help pages, not from CDSL. Nobody
+  submitted the form. **Please check both on a real login before publishing.**
+- **NSDL ID format:** the "IN" + 6 characters DP ID is confirmed only through search snippets of NSDL's FAQ. The site
+  refused automated requests.
+- **The CDSL facts:** the BO ID is 16 digits; the password is the PAN in capitals; the statement covers CDSL and NSDL
+  accounts. These come from CDSL's own FAQ and PDFs.
+
+### 4. `download-holdings-file-zerodha-groww-dhan`: "How to download your Zerodha, Groww or Dhan holdings statement"
+
+- **Broker steps:** they follow each broker's help pages, which differ from the app's in-form hints:
+  - Zerodha: click "XLSX" next to "Download".
+  - Groww: "Stocks-Holding statement".
+  - Dhan: web.dhan.co → profile → "Journal by Dhan" → "Statement & Reports" → "Holding Summary". The Dhan phone app
+    emails the file instead.
+  - **Later (app copy, not in M26):** update `HOLDINGS_WHERE` in `web/src/components/statement-upload.tsx` to match,
+    and then re-take `broker-upload.png`.
+- **Not confirmed on help pages:**
+  - Groww's file format (Excel);
+  - that Zerodha's and Groww's files include the average buy price (this comes from the owner's own files);
+  - Dhan's tradebook path.
+
+### 5. `add-parents-spouse-investments`: "How to add your parents' and spouse's investments in one place"
+
+- **MF Central "Change/Update Email Address":** read from inside MF Central's app page, because the FAQ page wouldn't
+  load.
+
+## Images
+
+| Post | Images |
 |---|---|
-| CAMS | You set it on the request form |
-| KFintech | You set it on the request form |
-| NSDL eCAS | The PAN in capitals ([NSDL CAS FAQ](https://nsdlcas.nsdl.com/ecas/ecas.php)) |
-| CDSL eCAS | The PAN in capitals ([CDSL CAS FAQ](https://www.cdslindia.com/CAS/FAQ.html)) |
+| All five | A cover in the app's style, also the share picture for WhatsApp, LinkedIn and X |
+| 1 | "Add asset", the upload form and the family view (PocketFolio, demo data) |
+| 2 | The CAMS and KFintech forms (official sites, example values only, nothing submitted) |
+| 3 | CDSL's CAS login |
+| 4 | PocketFolio's "Broker file" form with its "where to download" list |
+| 5 | The family view |
 
-The "NSDL uses the 8-digit client ID" claim in some guides is contradicted by NSDL's own FAQ. This also settles the
-landing page's FAQ 2 (M25a "Later").
+The NSDL and KFintech captcha pictures are visible in the screenshots. Say if you'd like them blurred.
 
-Points to check:
-- **KFintech password length:** the page states only a minimum. Its form field takes at most 12 characters, but its
-  validation allows 8–20. The post says to keep it to 12 or fewer.
-- **CAMS password text:** CAMS says the password is "alphanumeric", but also requires a special character. The post
-  tells readers to include one.
-- **Monthly CAS dates:** the sources disagree.
-  - AMFI says the 10th.
-  - SEBI's MF FAQ says the 15th.
-  - SEBI's circular of 14 Feb 2025 says the 12th by email and the 15th by post for the depository eCAS.
-  - The post uses SEBI's dates.
-- **One CAS per email address:** CAMS's CAS form doesn't say how folios are grouped. The post cites the closest
-  official line, from CAMS's transaction statement form.
-- **MF Central:** its FAQ doesn't say whether the downloaded CAS has a password.
-- **Fund-house statement passwords** (SBI, HDFC and so on) were not checked. The post says each fund house sets its own.
+## Writing skill (for the owner)
 
-## 2. `track-family-mutual-funds-one-place`: track the whole family in one place
+Six writing skills were reviewed on 2026-12-02 (the review is in the M26 session notes):
+- humanizer, stop-slop and ce-noslop;
+- Cursor's unslop, simple-english and plain-writing.
 
-- **MF Central:** no FAQ mentions adding a family member's PAN, so the post says "we did not find" one. No cost claim is
-  made for it.
-- **Zerodha's family view:** its page doesn't say whether mutual funds are included. The post makes no claim either way.
+The best fit is **github.com/blader/humanizer**:
+- MIT licence, one Markdown file;
+- no scripts, hooks or network calls;
+- reviewed at commit `a32f244`.
 
-## 3. `cams-kfintech-nsdl-cdsl-cas-difference`: which statement, and why funds show twice
-
-- **Investors with mutual funds in demat only:** the sources disagree.
-  - AMFI says the depository sends them a CAS.
-  - CDSL's and NSDL's FAQs say they get a transaction statement instead.
-  - The post follows CDSL.
-- **Minors' folios:** AMFI says they aren't consolidated. It's unconfirmed whether a CAMS/KFintech mail-back includes
-  them when you use the email on that folio.
-- **Added by Claude:** PocketFolio keeps one row when the same fund for the same person is in both a CAS and an eCAS, and
-  uses the newer statement's figures. This is checked against `engine/tests/test_build.py`.
-
-## 4. `xirr-sip-family`: XIRR for SIPs and for the whole family
-
-- **Stamp duty:** 0.005% is worked out from SEBI's FAQ example (₹500 on ₹1 crore). No official page states the
-  percentage outright, and the post says so.
-- **Checking the figures:** every figure was computed by script with Excel's documented formula. Excel itself wasn't
-  run.
-
-## 5. `mutual-fund-overlap`: are your five funds really one fund?
-
-- **Newer SEBI rules:** the post cites SEBI's Master Circular of 20 March 2026 (in force 1 April 2026) and the overlap
-  circular of 26 February 2026, which are newer than the M23 research.
-- **50% cap on sectoral and thematic funds:** the post reads it as applying against the fund house's own other equity
-  schemes. The circular says only "other equity schemes".
-- **sharpely's overlap tool:** it's unclear whether it is free or needs an account. The post says so.
-- **Direct and regular plans** share one portfolio. This is stated without a cited source.
-
-## 6. `mutual-fund-benchmark-scorecard`: is your fund beating its benchmark?
-
-- **AMFI's fund performance table** sits in an iframe whose columns couldn't be read. The post says so.
-- **niftyindices.com** timed out. That it offers TRI history rests on a search snippet.
-- **AMFI's 2026 regulations:** AMFI now cites the "SEBI (Mutual Funds) Regulations, 2026". How the 2018 and 2021
-  benchmark circulars carry over wasn't confirmed.
-- **First-tier index examples:** the mid-, small- and flexi-cap examples come from the plan's category map (§21.4),
-  not from AMFI's list.
-
-## 7. `find-parents-mutual-funds-shares`: finding a parent's funds and shares
-
-- **IEPF and MCA sites:** both refused automated requests. The IEPF and MCA steps rest on SEBI's FAQ and on
-  search-indexed copies of their pages. Please open https://www.iepf.gov.in and check:
-  - search by PAN;
-  - transmission is needed before filing form IEPF-5;
-  - the company's nodal officer verifies the claim.
-- **Transmission limits:** the post uses SEBI's circular of 23 July 2026, in force about 22 August 2026.
-  - NSDL's and CDSL's own pages still show older limits (₹1 lakh and ₹5 lakh), and the post notes this.
-  - The reading that fund units held as a statement of account fall under the "physical" limits comes from a footnote.
-    Worth a second look.
-- **MITRA:** its search rules (fields needed, 10 searches a day) come from MF Central's FAQ only.
-- **AIS for a legal heir:** the post tells readers to check after approval. That incometax.gov.in replaces AIS with
-  "Form No. 168" from tax year 2026-27 was left out.
-- **Nominee counts** were left out, because the 2025 rule change couldn't be confirmed.
-
-## 8. `fire-number-india`: why 25× may not be enough
-
-- **Figures match the calculator:** every number was computed with `web/src/lib/fire.ts` itself, using the same defaults
-  as `/fire`.
-- **The 3–3.5% Indian safe withdrawal rate** (Raju and Saraogi, 2024) is quoted via Business Today, because SSRN refused
-  the request. The post marks it as secondary.
-- **Tax under the Income-tax Act, 2025:** the official pages refused requests. Please confirm that:
-  - the 12.5% rate above ₹1.25 lakh and slab-rate tax on debt funds and FDs still apply;
-  - the new Act has applied since 1 April 2026.
-- **No official hospital-cost inflation series** was found. The post gives no private figures.
+It was used only as a list of rules for these posts and was not installed. With the owner's OK, a pinned copy can go
+in `.claude/skills/humanizer/SKILL.md` for future posts and the M30 social drafts.

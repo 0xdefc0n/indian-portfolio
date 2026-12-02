@@ -50,7 +50,7 @@ const PROSE = [
   "[&_code]:rounded [&_code]:bg-surface-2 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em]",
   "[&_pre]:my-5 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-surface-2 [&_pre]:p-4 [&_pre]:ring-1 [&_pre]:ring-border [&_pre_code]:bg-transparent [&_pre_code]:p-0",
   "[&_.table-scroll]:my-5 [&_.table-scroll]:overflow-x-auto [&_.table-scroll]:rounded-xl [&_.table-scroll]:ring-1 [&_.table-scroll]:ring-border",
-  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:bg-surface-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-bottom [&_th]:font-semibold [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_td]:align-top",
+  "[&_table]:w-full [&_table]:min-w-[34rem] [&_td_a]:[overflow-wrap:normal] [&_table]:border-collapse [&_table]:text-sm [&_th]:bg-surface-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-bottom [&_th]:font-semibold [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_td]:align-top",
   "[&_hr]:my-8 [&_hr]:border-border",
   "[&_figure]:my-7 [&_figure_a]:block [&_figure_a]:no-underline [&_img]:mx-auto [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-xl [&_img]:ring-1 [&_img]:ring-border",
   "[&_figcaption]:mt-2.5 [&_figcaption]:text-center [&_figcaption]:text-sm [&_figcaption]:leading-6 [&_figcaption]:text-muted-foreground",
@@ -66,8 +66,8 @@ function PostCta() {
     <section className="glass-hero mt-10 rounded-[28px] p-6 sm:p-8" aria-labelledby="post-cta">
       <h2 id="post-cta" className="text-xl font-semibold tracking-tight">See your family's wealth in one place</h2>
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-        Upload each person's statement from CAMS, KFintech, NSDL or CDSL. PocketFolio shows their mutual funds, shares,
-        deposits and gold together, at today's prices. Nobody else in the family has to install anything.
+        Upload each person's statement from CAMS, KFintech or CDSL, or a holdings file from their broker. PocketFolio
+        shows their mutual funds and shares together, at today's prices. Nobody else in the family has to sign up.
       </p>
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button className="h-11 rounded-xl px-5" asChild>
