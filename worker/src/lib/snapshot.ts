@@ -220,7 +220,7 @@ export async function handleRebuildBatch(batch: MessageBatch<RebuildMessage>, en
       if (next.requeue) await rebuildQueue.send(env, next.requeue.msg, next.requeue.delay)
       msg.ack()
     } catch (err) {
-      noteD1Error(err, 'rebuild')
+      await noteD1Error(env, err, 'rebuild')
       console.error('rebuild_error', (err as Error).name)
       msg.retry({ delaySeconds: 30 })
     }

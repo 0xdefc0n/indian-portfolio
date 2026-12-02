@@ -94,7 +94,7 @@ export async function parseOnLease(env: Env, lease: EngineLease, req: ParseReque
     const timeout = new Promise<EngineParse>((done) => {
       timer = setTimeout(() => done({ ok: false, code: 'parse_timeout' }), PARSE_TIMEOUT_MS)
     })
-    const res = await Promise.race([callParse(engine, req), timeout])
+    const res = await Promise.race([callParse(env, engine, req), timeout])
     ok = res.ok
     return res
   } finally {
@@ -103,14 +103,14 @@ export async function parseOnLease(env: Env, lease: EngineLease, req: ParseReque
   }
 }
 
-async function callParse(engine: Fetcher, req: ParseRequest): Promise<EngineParse> {
+async function callParse(env: Env, engine: Fetcher, req: ParseRequest): Promise<EngineParse> {
   const headers = { 'content-type': 'application/pdf', 'x-pdf-password': passwordHeader(req.password), 'x-statement-kind': req.kind }
   for (let attempt = 0; ; attempt++) {
     let res: Response
     try {
       res = await engine.fetch('http://engine/parse', { method: 'POST', headers, body: req.bytes })
     } catch (err) {
-      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw engineFailure(err, 'parse')
+      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw await engineFailure(env, err, 'parse')
       await scheduler.wait(CONNECT_RETRY_MS)
       continue
     }
@@ -121,7 +121,7 @@ async function callParse(engine: Fetcher, req: ParseRequest): Promise<EnginePars
       continue
     }
     if (body && body.ok === true) return body as EngineParse
-    if (res.status >= 500) raiseAlert('engine_5xx', { op: 'parse', status: res.status })
+    if (res.status >= 500) await raiseAlert(env, 'engine_5xx', { op: 'parse', status: res.status })
     return { ok: false, code: typeof body?.code === 'string' ? body.code : 'parse_error' }
   }
 }
@@ -166,7 +166,7 @@ export async function buildOnLease(env: Env, lease: EngineLease, body: string): 
     const timeout = new Promise<EngineBuild>((done) => {
       timer = setTimeout(() => done({ ok: false, code: 'build_timeout' }), BUILD_TIMEOUT_MS)
     })
-    const res = await Promise.race([callBuild(engine, body), timeout])
+    const res = await Promise.race([callBuild(env, engine, body), timeout])
     ok = res.ok
     return res
   } finally {
@@ -175,13 +175,13 @@ export async function buildOnLease(env: Env, lease: EngineLease, body: string): 
   }
 }
 
-async function callBuild(engine: Fetcher, body: string): Promise<EngineBuild> {
+async function callBuild(env: Env, engine: Fetcher, body: string): Promise<EngineBuild> {
   for (let attempt = 0; ; attempt++) {
     let res: Response
     try {
       res = await engine.fetch('http://engine/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body })
     } catch (err) {
-      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw engineFailure(err, 'build')
+      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw await engineFailure(env, err, 'build')
       await scheduler.wait(CONNECT_RETRY_MS)
       continue
     }
@@ -202,16 +202,16 @@ async function callBuild(engine: Fetcher, body: string): Promise<EngineBuild> {
         stocksWant: decodeWant(res.headers.get('x-engine-stocks-want')),
       }
     }
-    if (res.status >= 500) raiseAlert('engine_5xx', { op: 'build', status: res.status })
+    if (res.status >= 500) await raiseAlert(env, 'engine_5xx', { op: 'build', status: res.status })
     const err = await res.json<Record<string, unknown>>().catch(() => null)
     return { ok: false, code: typeof err?.code === 'string' ? err.code : 'build_error' }
   }
 }
 
 /** The engine couldn't be reached after the retries, or its container didn't start: alert, then pass the error on. */
-function engineFailure(err: unknown, op: 'parse' | 'build'): unknown {
+async function engineFailure(env: Env, err: unknown, op: 'parse' | 'build'): Promise<unknown> {
   const name = (err as Error)?.name ?? 'Error'
-  raiseAlert(name === 'EngineStartError' ? 'engine_start' : 'engine_5xx', { op, error: name })
+  await raiseAlert(env, name === 'EngineStartError' ? 'engine_start' : 'engine_5xx', { op, error: name })
   return err
 }
 

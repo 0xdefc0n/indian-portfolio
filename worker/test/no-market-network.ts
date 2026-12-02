@@ -8,7 +8,8 @@ import { ADAPTERS } from '../src/market/amc'
 import { amcQueue } from '../src/market/amc-scrape'
 import { stocksQueue } from '../src/market/stocks'
 
-const MARKET_HOSTS = /(^|\.)(amfiindia\.com|mfapi\.in|bharatstockapi\.com|upstox\.com|rapidapi\.com|niftyindices\.com)$/
+// telegram.org (M16): alerts and incoming email; tests mock it, a real group is never reached.
+const MARKET_HOSTS = /(^|\.)(amfiindia\.com|mfapi\.in|bharatstockapi\.com|upstox\.com|rapidapi\.com|niftyindices\.com|telegram\.org)$/
 const AMC_HOSTS = new Set(ADAPTERS.flatMap((a) => a.hosts))
 const realFetch = globalThis.fetch
 ;(globalThis as { pfRealFetch?: typeof fetch }).pfRealFetch = realFetch // test/stocks.live.test.ts only

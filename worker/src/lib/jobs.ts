@@ -183,7 +183,7 @@ export async function handleParseBatch(batch: MessageBatch<ParseMessage>, env: E
       if (next.requeue !== undefined) await parseQueue.send(env, { job_id: jobId }, next.requeue)
       msg.ack()
     } catch (err) {
-      noteD1Error(err, 'parse')
+      await noteD1Error(env, err, 'parse')
       console.error('parse_job_error', (err as Error).name)
       msg.retry({ delaySeconds: 30 })
     }
@@ -571,7 +571,7 @@ export async function tmpSweep(env: Env, now = Date.now()): Promise<SweepResult>
   const parked = parkedRes?.results[0]
   const stuck = stuckRes?.results[0]?.n ?? 0
   await enginePool(env).setParked(parked?.n ?? 0, parked?.b ?? 0)
-  if (stuck) raiseAlert('stuck_jobs', { count: stuck })
+  if (stuck) await raiseAlert(env, 'stuck_jobs', { count: stuck })
 
   const result = { expired: expiredIds.length, leftovers: leftoverIds.length, resent: lostIds.length, parked: parked?.n ?? 0, stuck }
   console.log('tmp_sweep', result)

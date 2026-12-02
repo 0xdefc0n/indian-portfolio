@@ -125,7 +125,7 @@ async function recordRun(env: Env, job: 'nav-ingest' | 'nav-repair', at: number,
       .bind(job, at, run.ok ? 1 : 0, run.parsed, run.inserted, run.error_class),
     db.prepare('SELECT ok FROM nav_run WHERE job = ?1 AND at < ?2 ORDER BY at DESC LIMIT 1').bind(job, at),
   ])
-  if (!run.ok && prev?.results[0]?.ok === 0) raiseAlert('nav_fetch', { job, error_class: run.error_class ?? null })
+  if (!run.ok && prev?.results[0]?.ok === 0) await raiseAlert(env, 'nav_fetch', { job, error_class: run.error_class ?? null })
 }
 
 // ─── nav-ingest ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -422,7 +422,7 @@ export async function handleMarketBatch(batch: MessageBatch<MarketMessage>, env:
       }
       msg.ack()
     } catch (err) {
-      noteD1Error(err, 'market')
+      await noteD1Error(env, err, 'market')
       console.error('market_job_error', body?.type, errorClass(err), msg.attempts)
       if (msg.attempts >= MARKET_MAX_ATTEMPTS) {
         if (body?.type === 'backfill') {

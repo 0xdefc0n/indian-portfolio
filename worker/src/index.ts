@@ -2,6 +2,7 @@
 // only /api/*, "/" and /landing reach this code (assets.run_worker_first in wrangler.jsonc).
 import { Hono } from 'hono'
 import { handleDlqBatch, noteD1Error } from './lib/alerts'
+import { handleInboundEmail } from './lib/inbound-email'
 import { CLEANUP_CRON, cleanup } from './lib/cleanup'
 import { consentFromDb, NOTICE_VERSION } from './lib/consent'
 import { LINKED_NOTICE_SQL, NEW_DEVICE_MS, parseLinkedNotice } from './lib/devices'
@@ -24,6 +25,7 @@ import { assetRoutes } from './routes/assets'
 import { authRoutes } from './routes/auth'
 import { deviceRoutes } from './routes/devices'
 import { fireRoutes } from './routes/fire'
+import { hookRoutes } from './routes/hooks'
 import { loadTestRoutes } from './routes/loadtest'
 import { jobRoutes } from './routes/jobs'
 import { marketRoutes } from './routes/market'
@@ -69,6 +71,7 @@ app.route('/', authRoutes)
 app.route('/', deviceRoutes) // QR login and /link; the signed-in routes there take requireSession themselves
 app.route('/', marketRoutes)
 app.route('/', loadTestRoutes) // staging only: 404 without the email-sink key (M16)
+app.route('/', hookRoutes) // Cloudflare Notifications → Telegram (M16): 404 without the webhook secret
 
 const KFINTECH_FORM_URL = 'https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement'
 app.get('/config', (c) =>
@@ -124,12 +127,12 @@ app.route('/', usageRoutes)
 app.notFound((c) => c.json({ ok: false, code: 'not_found' }, 404))
 
 // Privacy (§0.1): log the error class only, never messages that could carry request data.
-app.onError((err, c) => {
+app.onError(async (err, c) => {
   if (err instanceof ApiError) {
     if (typeof err.extra.retry_after === 'number') c.header('Retry-After', String(err.extra.retry_after))
     return c.json({ ok: false, code: err.code, ...err.extra }, err.status)
   }
-  noteD1Error(err, 'api')
+  await noteD1Error(c.env, err, 'api')
   console.error('api_error', err.name)
   if (err instanceof EngineUnavailable || err.name === 'EngineStartError') {
     return c.json({ ok: false, code: 'engine_unavailable' }, 502)
@@ -192,9 +195,14 @@ export default {
     console.log('cron_unhandled', controller.cron)
   },
 
+  // Incoming email (M16): Email Routing's catch-all for @pocketfolio.in → an inbox copy and the owner's Telegram.
+  async email(message, env) {
+    await handleInboundEmail(message, env)
+  },
+
   // Queue names carry an environment suffix (pf-email-staging). A queue with no consumer here retries (then the DLQ).
   async queue(batch, env) {
-    if (batch.queue.startsWith('pf-dlq')) return handleDlqBatch(batch) // alerts (M16)
+    if (batch.queue.startsWith('pf-dlq')) return handleDlqBatch(batch, env) // alerts (M16)
     if (batch.queue.startsWith('pf-email')) return handleEmailBatch(batch as MessageBatch<EmailJob>, env)
     if (batch.queue.startsWith('pf-parse')) return handleParseBatch(batch as MessageBatch<ParseMessage>, env)
     if (batch.queue.startsWith('pf-market')) return handleMarketBatch(batch as MessageBatch<MarketMessage>, env)
