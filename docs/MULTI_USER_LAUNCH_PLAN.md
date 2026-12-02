@@ -2497,7 +2497,7 @@ encryption, and demo data only in every screenshot, image and post.
   - `Organization` and `WebSite` JSON-LD;
   - `sitemap.xml` from `PUBLIC_PAGES`.
 
-  The share image is the app icon until M25b makes one per page.
+  The share image was the app icon until M25b made one per page.
 - **What "/" serves, decided in the Worker** (`worker/src/lib/home.ts`, `run_worker_first: ["/api/*", "/",
   "/landing"]`):
   - A request with Better Auth's session cookie gets the app shell, which opens the dashboard.
@@ -2515,6 +2515,135 @@ encryption, and demo data only in every screenshot, image and post.
     be a normal React page in the app.
   - The share images, `SoftwareApplication`/`FAQPage` JSON-LD and `llms.txt`.
   - The SEO tooling review is in `docs/research/SEO.md`.
+
+**As built (M26, blog):**
+- **Owner's decisions (2026-12-01):** draft all 8 posts from M23's list; the byline is "the PocketFolio team" (the
+  Article's author is the `Organization`), no personal name.
+- **Owner's decisions (2026-12-02), replacing the post list:**
+  - **Only posts that help someone start using PocketFolio,** in the easiest language, with plain titles built on the
+    main point: the whole family's mutual funds and shares in one place.
+  - **Five posts:**
+    - the family tracker (with a dated, facts-only comparison table naming MF Central, Zerodha, Groww, INDmoney,
+      MProfit and Portfolio360);
+    - the CAMS/KFintech statement;
+    - the CDSL statement;
+    - the Zerodha/Groww/Dhan holdings statement;
+    - adding parents' and a spouse's investments.
+  - **The 8 earlier drafts are removed** (they're in git history).
+  - **Wording:** the posts say "you never type a PAN", not "no PAN needed", because a CDSL password is the PAN. Nor do
+    they claim every other app is paid: several family views are free.
+  - **NSDL:** statements issued by NSDL aren't read yet (§20). The posts say so, and point NSDL-only accounts to the
+    broker file.
+  - **Writing rules:** from the writing skills reviewed in `docs/research/BLOG_REVIEW.md`. blader/humanizer is the
+    candidate to install, with the owner's OK.
+- **Posts are Markdown** in `web/content/blog/<slug>.md` (how to write one: `web/content/blog/README.md`). Front matter:
+  `title`, `description`, `date`, `updated`, `draft`, `tags`. A malformed post fails the build.
+- **The build step** is a Vite plugin (`web/blog-plugin.ts`, pure parts in `web/src/lib/blog-source.ts`, using
+  `marked` at build time only):
+  - `virtual:blog` holds the included posts' metadata and one lazy loader per post;
+  - `virtual:blog-post/<slug>` is the post's compiled HTML, in its own chunk.
+  - Raw HTML in a post is dropped. Headings get ids. Tables scroll sideways on a phone.
+- **Drafts never reach a build.** Only the `vite` dev server includes them, with a "Draft" note, so the owner can read
+  them in the real page (`cd web && npm run dev` → `/blog`). A build, and the tests, leave them out of everything: no
+  page, chunk, sitemap entry, feed item or card. A link from a published post to a draft turns into plain text.
+  `src/prerender.test.ts` scans every shipped text file for each draft's slug, title and description.
+- **Pages:** `/blog` (cards, newest first) and `/blog/<slug>`, both in `PUBLIC_PAGES`, so they're prerendered
+  (`dist/blog.html`, `dist/blog/<slug>.html`) and in the sitemap with `<lastmod>`. They exist only once a post is
+  published; until then the header's Blog link stays off. A post page has the byline, date and reading time, the
+  "not investment, tax or legal advice" note, a call to action to `/login` and up to three related posts (most shared
+  tags, then newest).
+- **Metadata:** `og:type` article with published and modified times; `Article` and `BreadcrumbList` JSON-LD;
+  `CollectionPage` with an `ItemList` on `/blog`; an RSS 2.0 feed at `/blog/feed.xml`, linked from every blog page.
+- **For M25b:** `LatestPosts` in `web/src/components/blog-cards.tsx` is the landing page's "From the blog" section. It
+  renders nothing until a post is published.
+- The service worker doesn't precache the blog's HTML (its navigation fallback is the app shell, which renders posts
+  itself).
+- **Images (owner, 2026-12-01: covers, plus screenshots wherever a post gives steps):**
+  - **Covers:** each post's `content/blog/<slug>/cover.png` (2400 × 1260) is drawn by `web/scripts/blog-covers.mjs` in
+    design system v2: dark theme, gold, a glass card and Geist, with a simple drawing per topic. The owner chose this
+    over AI-generated or stock images. The cover shows on the post and its card, and is the share image: `og:image`
+    (PNG, 1200 × 630, with its size), `summary_large_image`, and the Article's `image`.
+  - **Images in the text:** `![alt](file.png "caption")`, made at 2×. The plugin converts them with `sharp` (an
+    explicit dev dependency) to WebP at `/blog-img/<slug>/<name>-<hash>.webp`. Each gets its width and height, lazy
+    loading, and a figure with a caption; a tap opens the full image.
+  - A missing file, missing alt text or a path outside the post's folder fails the build. Images are emitted only for
+    published posts; the tests check that no draft's images are in `dist/`.
+  - **Screenshots:**
+    - `scripts/blog-shots/official.mjs` captures the CAMS, KFintech, NSDL, CDSL and MF Central/MITRA pages with
+      example values only. It never submits anything or signs in.
+    - `scripts/blog-shots/app.mjs` captures PocketFolio from demo data: made-up people, real company names with made-up
+      weights, and generic fund names, so no real fund is shown with invented returns or a score.
+    - `scripts/blog-shots/figures.mjs` draws the XIRR spreadsheet figure.
+    - All of them mark fields with `annotate.mjs`: a gold outline and a number that matches the step.
+
+**Owner's decisions (2026-12-02, M25b):**
+- **SEO tools:** install claude-seo's three prompt-only skills (`seo-geo`, `seo-schema`, `seo-sitemap`) as project
+  skills, and geo-audit-skill's `geo` CLI only (no skills), both from the commits reviewed in M25a.
+- **The maker's note is left out** for now; the section can come back when the owner writes it.
+- **Landing FAQ 11 (minors' folios) is dropped:** what the emailed statements do with them is unconfirmed.
+
+**As built (M25b):**
+- **The landing page** is `web/src/pages/landing.tsx` (words and demo figures in `web/src/lib/landing.ts`), built from
+  the approved design (`docs/design/M25_LANDING_SPEC.md`). One DOM for desktop and phone; below `md` the boxes come
+  off and the phone layouts take over (swipe rows, the timeline, the comparison switch, the FIRE result first).
+  - The demo family uses the dashboard's own member switch (`Segmented`); every figure is made up.
+  - The FIRE teaser is M27's calculator (`lib/fire.ts`) with four inputs and its default assumptions, which the
+    footnote states. The demo couple's line ("free in …, another ₹… a month makes it …") is worked out the same way.
+  - "From the blog" shows the three newest published posts; drafts never reach a build.
+  - Copy changes from the board: NSDL is no longer named as a statement source (statements issued by NSDL aren't read
+    yet, §20; a CDSL statement covers NSDL accounts); FAQ 2 gives the CDSL rule (PAN in capitals) and the CAMS/KFintech
+    rule (the password set on the form); 10 FAQs.
+  - Motion (owner, 2026-12-02, after seeing it: the scroll-scrubbed blur lingered and blurred an opened FAQ row):
+    each block below the fold fades, rises and sharpens once, in about 0.7 s, as it scrolls into view, and blocks
+    arriving together follow one another (`lib/reveal.ts`, one IntersectionObserver; CSS in `index.css`). Blocks
+    already on screen at load are never hidden. The demo card's line draws and its bars grow on load; the data icons
+    pop in. The shield fades in like the rest and plays its lock once when it comes into view (`.play-on-view` →
+    `.playing`), on load where it's already on screen; at rest it's locked; on phones the swipe cards shrink slightly away from the middle (not dimmed, for
+    contrast) and the timeline draws as you scroll. Everything is shown as is with reduced motion or without script.
+    The hero text rises without fading, so it counts as the largest paint.
+  - The FAQ opens one answer at a time (owner, 2026-12-02): `<details name="landing-faq">`, no script.
+  - One button in the hero and the closing section, "Get started free"; "See a demo family" removed (owner,
+    2026-12-02).
+- **"/" is two documents.** The prerender writes `dist/landing.html` with `<div id="root" data-page="/">`. In the
+  browser, `/` renders the landing page only on that document and only if the app hasn't seen a session
+  (`root.tsx` `Home`); anywhere else `/` is the app. Links to `/` from public pages are full page loads, so the Worker
+  decides. The wordmark links to `/` on every page, the login and consent screens included (owner, 2026-12-02): the
+  dashboard when signed in, the landing page if not. If the app shell finds on `/` that the session has ended (an
+  expired cookie still gets the app there), it shows the landing page instead of going to `/login` (`api.ts`
+  `onSignedOutHome`); other signed-in pages still go to `/login`. In `npm run dev` and `vite preview`, `web/dev-home.ts` makes the same choice by the same cookie (dev marks
+  the shell's #root; preview serves `dist/landing.html`), so `localhost:5173/` shows the landing page when signed out.
+- **Service worker:** `/` is no longer answered from the precache. It goes to the network (the Worker), with the app
+  shell as the offline fallback (`precacheFallback`). `landing.html` and `og/` aren't precached. Checked headless with
+  the service worker installed: reload `/` → landing page; `/fire` → wordmark → landing page; offline `/` → "You're
+  offline".
+- **Metadata:**
+  - Every public page has its own 1200 × 630 share image: `public/og/<page>.png` from `web/scripts/share-images.mjs`
+    (same look as the blog covers), with `og:image:width/height/alt` and `summary_large_image`. Posts keep their
+    covers.
+  - The landing page: title "PocketFolio: Family mutual fund and portfolio tracker for India" (M23's cluster C),
+    `SoftwareApplication` (free `Offer`, no rating: there are no real reviews) and `FAQPage` built from the same
+    `LANDING_FAQ` the page shows.
+  - `Organization` gained a description and the support address as its `contactPoint` (geo audit).
+  - `llms.txt` (`seo.ts` `llmsTxt`), from `PUBLIC_PAGES`. robots.txt also names `Claude-SearchBot` and `ClaudeBot`.
+  - The top image of `/blog` and of each post is preloaded from the head.
+- **Blog SEO pass:** the five posts' titles, descriptions and some headings were tuned to M23's search terms ("CAS",
+  "family portfolio tracker", "track … in one place"), slugs unchanged, facts and wording kept. Published 2026-12-02
+  (`draft: false`); covers redrawn for the new titles.
+- **Scores** (Lighthouse 13.6.0, local production build served with gzip, mobile unless marked; 2026-12-02):
+
+  | Page | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT |
+  |---|---|---|---|---|---|---|---|
+  | `/` | 100 | 100 | 100 | 100 | 0.90 s | 0 | 0–20 ms |
+  | `/` (desktop) | 100 | 100 | 100 | 100 | 0.61 s | 0 | 0 ms |
+  | `/fire` | 100 | 100 | 100 | 100 | 0.91 s | 0 | 61 ms |
+  | `/blog` | 93–94 | 100 | 100 | 100 | 3.1 s | 0 | 0 ms |
+  | each of the 5 posts | 93–94 | 100 | 100 | 100 | 3.0–3.2 s | ≤ 0.015 | 0 ms |
+  | `/privacy`, `/terms`, `/security` | 100 | 100 | 100 | 100 | 0.91 s | 0 | 0 ms |
+
+  The blog's LCP is its cover image (WebP, 1440 px wide, also on phones).
+- **Core Web Vitals budget for the landing page** (Lighthouse mobile, as above): LCP ≤ 2.5 s, CLS ≤ 0.05, TBT ≤ 200 ms,
+  JavaScript on first load ≤ 180 KB gzipped. Measured: LCP 0.90 s, CLS 0, TBT ≤ 20 ms, JS 163 KB gzipped (shared app
+  entry 93 KB, the landing chunk 8 KB). Re-measure from India on staging in M16.
 
 ### 21.3 FIRE calculator (D22, M27)
 - **Public `/fire`:** runs entirely in the browser; the inputs are never sent or stored. An SEO page.

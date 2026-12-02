@@ -1,5 +1,5 @@
 // What "/" serves (plan §21.2, M25a). A visitor with a session cookie gets the app shell, which opens the dashboard;
-// anyone else gets the prerendered landing page (built in M25b; until then the app shell, which sends them to /login).
+// anyone else gets the prerendered landing page (web/src/pages/landing.tsx, M25b).
 // Decided in the Worker, not by a client redirect: no flash of the landing page for signed-in users, no extra API
 // call for visitors, and no D1 read either (only the cookie's presence is checked; an expired one gets the app shell,
 // whose 401 handler goes to /login).

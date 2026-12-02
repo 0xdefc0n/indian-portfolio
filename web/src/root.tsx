@@ -10,12 +10,12 @@ import { InstallSheet, OfflinePanel, ThemeColorSync, UpdatePrompt } from "@/comp
 import { Toaster } from "@/components/ui/sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { deviceLine, isOffline, type Me, SignedOut } from "@/lib/api"
-import { forgetMe, loadMe } from "@/lib/me"
+import { deviceLine, isOffline, type Me, onSignedOutHome, SignedOut } from "@/lib/api"
+import { forgetMe, loadMe, signedInThisLoad } from "@/lib/me"
 import { countLaunch, useReloadWhenOnline } from "@/lib/pwa"
 import { LoginPage, VerifyLinkPage } from "@/pages/login"
 
-import { App, ConsentPage, FirePage, LinkPage, MembersPage, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
+import { App, BlogIndexPage, BlogPostPage, ConsentPage, FirePage, LandingPage, LinkPage, MembersPage, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
 
 
 /**
@@ -73,6 +73,23 @@ function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
   )
 }
 
+/**
+ * "/" is two documents (plan §21.2): the Worker sends the prerendered landing page to visitors without a session and
+ * the app shell to everyone else. The prerender marks the landing page's #root, so the browser renders the page the
+ * Worker chose; the build-time render of "/" is the landing page. If the app shell finds the session has ended (an
+ * expired cookie), "/" shows the landing page too, instead of going to /login.
+ */
+function Home({ ssrPath }: { ssrPath?: string }) {
+  const landingDoc = ssrPath !== undefined ? ssrPath === "/" : document.getElementById("root")?.dataset.page === "/" && !signedInThisLoad()
+  const [signedOut, setSignedOut] = useState(false)
+  useEffect(() => {
+    if (landingDoc) return
+    onSignedOutHome(() => setSignedOut(true))
+    return () => onSignedOutHome(null)
+  }, [landingDoc])
+  return landingDoc || signedOut ? <LandingPage /> : <SignedIn page={App} />
+}
+
 function NotFound() {
   return (
     <div className="mx-auto mt-24 max-w-md text-center">
@@ -97,7 +114,9 @@ export function Root({ ssrPath }: { ssrPath?: string }) {
                 <Route path="/terms" component={TermsPage} />
                 <Route path="/security" component={SecurityPage} />
                 <Route path="/fire" component={FirePage} />
-                <Route path="/">{() => <SignedIn page={App} />}</Route>
+                <Route path="/blog" component={BlogIndexPage} />
+                <Route path="/blog/:slug" component={BlogPostPage} />
+                <Route path="/">{() => <Home ssrPath={ssrPath} />}</Route>
                 <Route path="/members">{() => <SignedIn page={MembersPage} />}</Route>
                 <Route path="/settings">{() => <SignedIn page={SettingsPage} />}</Route>
                 <Route path="/link">{() => <SignedIn page={LinkPage} />}</Route>

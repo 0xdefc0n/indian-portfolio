@@ -247,3 +247,79 @@
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes pop { from { transform: scale(0); } }
+
+/* Landing page motion (M25b; revised with the owner, 2026-12-02). Each block fades, rises and comes into focus once,
+   in about 0.7 s, when it scrolls into view: lib/reveal.ts marks the blocks below the fold .reveal-pending, then
+   .revealed as each one arrives, and blocks arriving together follow one another (--reveal-delay). It's timed, not
+   tied to the scroll position, so nothing stays half blurred, and an opened FAQ row is never blurred. Without script,
+   or with reduced motion, everything is simply shown. On phones the swipe cards settle into focus in the middle and
+   the timeline's line draws as you scroll (scroll-driven, where supported). */
+.reveal-pending { opacity: 0; translate: 0 24px; filter: blur(4px); }
+.revealed { transition: opacity .7s cubic-bezier(.2,.7,.2,1), translate .7s cubic-bezier(.2,.7,.2,1), filter .45s ease; transition-delay: var(--reveal-delay, 0ms); }
+/* Icons inside a block pop in just after it. */
+.reveal-pending .reveal-pop { opacity: 0; scale: .6; }
+.revealed .reveal-pop { transition: opacity .4s ease, scale .6s cubic-bezier(.3,1.5,.5,1); transition-delay: calc(var(--reveal-delay, 0ms) + 200ms); }
+/* The demo card: the value line draws left to right (again when you pick a person), the bars grow on load. */
+.spark-draw { animation: draw-in 1.4s cubic-bezier(.3,.7,.2,1) .2s backwards; }
+.bar-grow { transform-origin: left; animation: grow-x 1s cubic-bezier(.2,.7,.2,1) .45s backwards; }
+/* Swipe cards away from the middle shrink a little; they aren't dimmed, so their text keeps its contrast. */
+@keyframes focus-card { 0% { transform: scale(.92); } 35%, 65% { transform: none; } 100% { transform: scale(.92); } }
+@keyframes draw-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (max-width: 47.99rem) {
+    .rail-card { animation: focus-card linear both; animation-timeline: view(inline); }
+    .draw-line { transform-origin: top; animation: draw-down linear both; animation-timeline: view(); animation-range: entry 10% cover 60%; }
+  }
+}
+
+/* The security strip's shield: always drawn, and at rest it is locked with its glow on. When it comes into view
+   (lib/reveal.ts adds .playing, once), a light runs around its edge, the open shackle clicks shut and the green glow
+   (the gain token) brightens. Timed, like the other reveals; on load where it's on screen already. Never loops; with
+   reduced motion, or without script, it simply shows locked. */
+.shield-scan { stroke-dasharray: 10 54; stroke-dashoffset: 64; opacity: 0; }
+.shield-shackle { transform-box: fill-box; transform-origin: center bottom; }
+.playing .shield-scan { animation: shield-scan 1.9s cubic-bezier(.5,0,.3,1) .35s both; }
+.playing .shield-glow { animation: glow-in 1.8s ease .6s both; }
+.playing .shield-shackle { animation: shackle-close .7s cubic-bezier(.3,1.5,.5,1) 1.75s both; }
+@keyframes shield-scan { 0% { stroke-dashoffset: 64; opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes shackle-close { from { transform: translateY(-2.6px); } to { transform: none; } }
+@keyframes glow-in { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .shield-scan { display: none; }
+  .shield-shackle, .shield-glow { animation: none !important; }
+}
+/* Swipe rows on the phone: no scrollbar (the cards show there's more). */
+.rail { scrollbar-width: none; }
+.rail::-webkit-scrollbar { display: none; }
+/* The landing page's FIRE sliders: a native range drawn with the tokens (gold fill on a faint track), the same in
+   both themes. Chrome's default track turns near-black in light mode when the accent is gold. --fill is set inline. */
+.range { appearance: none; background: transparent; cursor: pointer; }
+.range::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(to right, var(--gold) var(--fill, 0%), color-mix(in srgb, var(--foreground) 12%, transparent) var(--fill, 0%)); }
+.range::-moz-range-track { height: 6px; border-radius: 99px; background: linear-gradient(to right, var(--gold) var(--fill, 0%), color-mix(in srgb, var(--foreground) 12%, transparent) var(--fill, 0%)); }
+.range::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--gold); border: 3px solid var(--background); box-shadow: 0 0 0 1px var(--border); }
+.range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--gold); border: 3px solid var(--background); box-shadow: 0 0 0 1px var(--border); }
+.range:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 8px; }
+/* The landing hero's text rises in without fading (M25b): text that starts transparent isn't counted as the largest
+   paint, so a fade would hold the page's LCP back by the length of the animation. */
+@keyframes rise-in-place { from { transform: translateY(14px); } to { transform: none; } }
+.rise-text { animation: rise-in-place 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* The comparison's PocketFolio column (landing, owner 2026-12-02): a soft gold tint with a thin gold edge and the gold
+   hairline on top. It arrives with its row (each row fades in), so the highlight builds row by row; the tint itself
+   isn't animated, which keeps every animation on the compositor. Fixed px tops on the hero glows (below) keep them
+   from moving when the hero's height settles (a layout shift, even though they're invisible). */
+.pf-col { --pf-edge: color-mix(in srgb, var(--primary) 32%, transparent); background-color: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge); }
+.pf-col-top { position: relative; border-top-left-radius: 18px; border-top-right-radius: 18px; box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge), inset 0 1px 0 var(--pf-edge); }
+.pf-col-top::after { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--hairline), transparent); }
+.pf-col-bottom { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge), inset 0 -1px 0 var(--pf-edge); }
+.pf-list { background-color: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 32%, transparent); }
+/* The landing hero's background (owner, 2026-12-02: "plain; something smooth, not eye-catching"): a faint dot grid
+   (the --dots token, as on the glass cards) fading out from the middle, and two soft gold glows that drift slowly
+   (transform only, so the compositor moves them; about 30 s a sweep). Still with reduced motion. */
+.hero-bg { mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+.hero-dots { background-image: radial-gradient(var(--dots) 1.1px, transparent 1.4px); background-size: 22px 22px; mask-image: radial-gradient(ellipse 70% 75% at 55% 35%, #000 25%, transparent 75%); }
+.hero-glow { position: absolute; border-radius: 9999px; will-change: transform; }
+.hero-glow-a { width: 720px; height: 720px; right: -8%; top: -170px; background: radial-gradient(closest-side, color-mix(in srgb, var(--gold) 15%, transparent), transparent); animation: hero-drift-a 30s ease-in-out infinite alternate; }
+.hero-glow-b { width: 560px; height: 560px; left: -10%; top: 240px; background: radial-gradient(closest-side, color-mix(in srgb, var(--gold) 8%, transparent), transparent); animation: hero-drift-b 36s ease-in-out infinite alternate; }
+@keyframes hero-drift-a { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-90px, 50px, 0); } to { transform: translate3d(-30px, 110px, 0); } }
+@keyframes hero-drift-b { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(110px, -40px, 0); } to { transform: translate3d(60px, -90px, 0); } }
+@media (prefers-reduced-motion: reduce) { .hero-glow { animation: none !important; } }

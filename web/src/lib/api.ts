@@ -376,7 +376,17 @@ export function safeNext(next: string | null | undefined): string {
   return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/"
 }
 
+/**
+ * "/" when the session has ended (an expired cookie still gets the app there): show the landing page instead of
+ * /login (M25b; owner, 2026-12-02: the logo takes a signed-out visitor to the landing page). Set by root.tsx `Home`.
+ */
+let signedOutHome: (() => void) | null = null
+export function onSignedOutHome(fn: (() => void) | null) {
+  signedOutHome = fn
+}
+
 export function goToLogin() {
+  if (signedOutHome && window.location.pathname === "/") return signedOutHome()
   const here = window.location.pathname + window.location.search + window.location.hash
   window.location.assign(`/login?next=${encodeURIComponent(safeNext(here))}`)
 }

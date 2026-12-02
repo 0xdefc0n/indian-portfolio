@@ -47,6 +47,9 @@ glass cards, dark first with the theme toggle. No new colours: the security stri
 - **Sub (desktop):** "Upload each person's statement from CAMS, KFintech, NSDL or CDSL. You'll see their mutual funds,
   shares, deposits and gold together, valued at today's prices. Nobody else in the family has to install anything."
   The phone uses a shorter version of the same text.
+  **Correction (2026-12-02, M26):** statements issued by NSDL aren't read yet (plan §20 lists an NSDL CAS parser as
+  later); a CDSL statement is read, including any NSDL accounts listed in it. Until an NSDL parser exists, M25b says
+  "from CAMS, KFintech or CDSL, or a file from their broker" instead of "CAMS, KFintech, NSDL or CDSL".
 - **Under the hero buttons:** "Sign in with Google or a one-time email link. Nothing to install."
 - **Security strip.** Every point is something the code already does; the strip never claims more:
   - AES-256 encryption, with a separate key for each family.
@@ -83,3 +86,39 @@ glass cards, dark first with the theme toggle. No new colours: the security stri
   calculator module and sends nothing.
 - **Pick the screenshots and the demo family** from synthetic data only.
 - **Check the security strip's wording against the code** again before launch.
+
+## 6. As built (M25b, 2026-12-02)
+
+Built as `web/src/pages/landing.tsx`, with its words in `web/src/lib/landing.ts`. Differences from the boards:
+- **The maker's note is left out** (owner, 2026-12-02); section 9 can come back when the owner writes it.
+- **10 FAQs:** 11 (minors' folios) is dropped (owner, 2026-12-02). FAQ 1 and 4 no longer name NSDL statements; FAQ 2
+  gives the real password rules (CDSL: the first holder's PAN in capitals; CAMS/KFintech: the one set on the form).
+- **How it works, step 1:** "CAMS, KFintech or CDSL, or a holdings file from their broker", linking to the CAMS/KFintech
+  guide.
+- **The demo family's switch is the dashboard's own** (`Segmented`), not the board's pill chips.
+- **The FIRE teaser runs M27's calculator** instead of the board's 25× rule, so its footnote states that calculator's
+  assumptions (11% before, 8% after, 7% inflation, 10% step-up, to 90). The demo couple's numbers are worked out by
+  the same code.
+- **The hero text rises without fading** (the demo card still fades in), so the headline counts as the page's
+  largest paint.
+- **From the blog** uses the blog's own post cards (with covers).
+- **Motion, revised with the owner (2026-12-02):** the scroll-scrubbed reveal (§4) lingered half-blurred and blurred an
+  opened FAQ row. Now each block fades, rises and sharpens once, in about 0.7 s, when it scrolls into view, one after
+  another; the demo chart draws and its bars grow on load; the data icons pop in. Phone swipe cards shrink slightly
+  away from the middle instead of dimming (dimmed text failed contrast).
+- **The shield** fades in like the rest, then plays its lock once (light around the edge, shackle clicks shut, glow
+  brightens) when it comes into view, on desktop and phone alike, instead of being tied to scrolling on phones.
+- **The FAQ opens one answer at a time** (owner, 2026-12-02).
+- **The hero's background (owner, 2026-12-02: "plain; something smooth, not eye-catching"):** a faint dot grid (the
+  `--dots` token) fading out from the middle, and two soft gold glows that drift slowly (about 30 s a sweep, transform
+  only), from behind the header to just past the hero. Still with reduced motion. It replaces the phone-only glow.
+- **The comparison (owner, 2026-12-02):** PocketFolio is the first column, lit with a soft gold tint, a gold edge and
+  the hairline, fading in row by row (on phones, its list sits in the same tinted box and is shown first). "Apps where
+  each person signs up" is now "Other apps". Two rows added: "No PAN to type in, no OTP to share" (PocketFolio reads
+  the PAN from each statement, D19; MF Central and Groww ask each person for a PAN and an OTP, per the blog's sources)
+  and "Works without a demat account" (a CAMS or KFintech statement covers mutual funds; broker apps need an account
+  with them). What doesn't work is a red cross (the loss token) beside the green tick.
+- **No "See a demo family" button** (owner, 2026-12-02): the hero and the closing section have one button, "Get started
+  free". The demo card stays beside the hero.
+- **The sliders** are drawn with the tokens (gold fill on a faint track); the browser's own track turned near-black in
+  light mode.

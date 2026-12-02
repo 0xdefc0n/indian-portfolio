@@ -50,7 +50,7 @@ export function ConsentPage({ me, onAccepted }: { me: Me; onAccepted: () => void
   }
 
   return (
-    <PublicShell home={false} footer={false} nav={false}>
+    <PublicShell footer={false} nav={false}>
       {/* the viewport minus the 68 px header */}
       <main className="mx-auto flex h-[calc(100svh-68px)] max-w-2xl flex-col px-4 pt-1 pb-4 sm:px-7 sm:pt-4 sm:pb-8">
         <section

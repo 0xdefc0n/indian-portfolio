@@ -12,3 +12,6 @@ export const PrivacyPage = lazy(() => import("./legal").then((m) => ({ default: 
 export const TermsPage = lazy(() => import("./legal").then((m) => ({ default: m.TermsPage })))
 export const SecurityPage = lazy(() => import("./legal").then((m) => ({ default: m.SecurityPage })))
 export const FirePage = lazy(() => import("./fire").then((m) => ({ default: m.FirePage })))
+export const BlogIndexPage = lazy(() => import("./blog").then((m) => ({ default: m.BlogIndexPage })))
+export const LandingPage = lazy(() => import("./landing").then((m) => ({ default: m.LandingPage })))
+export const BlogPostPage = lazy(() => import("./blog").then((m) => ({ default: m.BlogPostPage })))

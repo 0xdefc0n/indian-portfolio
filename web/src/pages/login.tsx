@@ -24,7 +24,7 @@ const DEFAULT_LINK_ERROR = "That sign-in link has expired or was already used. S
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <PublicShell home={false} nav={false}>
+    <PublicShell nav={false}>
       <main className="flex items-start justify-center px-4 pt-10 pb-16 sm:pt-20">
         <section className="w-full max-w-[400px] glass rounded-[24px] p-5 sm:p-7">{children}</section>
       </main>
