@@ -76,23 +76,32 @@ loadTestRoutes.post('/test/load/prebuild', sinkOnly, async (c) => {
   return c.json({ ...result, at: now })
 })
 
-/** Delete up to `limit` synthetic accounts (and everything in them). Call until `left` is 0. */
+/**
+ * Delete synthetic accounts (and everything in them): up to `limit`, stopping after ~20 s so a request never runs
+ * long (M16: 50 in one request outlasted the client's timeout). `prefix` takes only user ids starting with it, so
+ * several callers can work in parallel without picking the same accounts. Call until `left` is 0.
+ */
 loadTestRoutes.post('/test/load/purge', sinkOnly, async (c) => {
-  const body = await c.req.json<{ limit?: unknown }>().catch(() => ({}) as Record<string, unknown>)
+  const body = await c.req.json<{ limit?: unknown; prefix?: unknown }>().catch(() => ({}) as Record<string, unknown>)
   const limit = typeof body.limit === 'number' ? Math.max(1, Math.min(50, Math.floor(body.limit))) : 20
+  const prefix = typeof body.prefix === 'string' && /^[A-Za-z0-9]{0,2}$/.test(body.prefix) ? body.prefix : ''
   const rows = await c.env.DB.prepare(
     `SELECT u.id AS user_id, u.email, h.id AS household_id FROM user u JOIN household h ON h.owner_user_id = u.id
-     WHERE u.email LIKE '%@${SINK_DOMAIN}' LIMIT ?1`,
+     WHERE u.email LIKE '%@${SINK_DOMAIN}' AND u.id LIKE ?2 || '%' LIMIT ?1`,
   )
-    .bind(limit)
+    .bind(limit, prefix)
     .all<{ user_id: string; email: string; household_id: string }>()
+  const until = Date.now() + 20_000
   let objects = 0
+  let deleted = 0
   for (const r of rows.results) {
+    if (Date.now() > until) break
     const res = await deleteAccount(c.env, { userId: r.user_id, householdId: r.household_id, email: r.email }, { event: 'account_deleted', notify: false })
     objects += res.objects
+    deleted++
   }
   // Sink users that never got a household (a sign-in that stopped half-way).
   await c.env.DB.prepare(`DELETE FROM user WHERE email LIKE '%@${SINK_DOMAIN}' AND id NOT IN (SELECT owner_user_id FROM household)`).run()
   const left = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM user WHERE email LIKE '%@${SINK_DOMAIN}'`).first<{ n: number }>()
-  return c.json({ deleted: rows.results.length, objects, left: left?.n ?? 0 })
+  return c.json({ deleted, objects, left: left?.n ?? 0 })
 })
