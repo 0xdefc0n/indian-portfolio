@@ -61,10 +61,13 @@ loadTestRoutes.get('/test/load/stats', sinkOnly, async (c) => {
 
 /**
  * Run the nightly prebuild now, as if the latest NAV day had just become final. `spread_s` overrides the 30-minute
- * spread of the rebuild messages (0 sends them all at once, the worst case).
+ * spread of the rebuild messages (0 sends them all at once, the worst case). A rebuild whose inputs haven't changed
+ * is skipped, and on a real night the new market day changes them; `stale: true` stands in for that by clearing the
+ * synthetic households' inputs hash, so each of them is really rebuilt.
  */
 loadTestRoutes.post('/test/load/prebuild', sinkOnly, async (c) => {
-  const body = await c.req.json<{ spread_s?: unknown }>().catch(() => ({}) as Record<string, unknown>)
+  const body = await c.req.json<{ spread_s?: unknown; stale?: unknown }>().catch(() => ({}) as Record<string, unknown>)
+  if (body.stale === true) await c.env.DB.prepare(`UPDATE snapshot SET inputs_hash = NULL WHERE household_id IN (${SINK_HOUSEHOLDS})`).run()
   const spread = typeof body.spread_s === 'number' && body.spread_s >= 0 ? Math.min(body.spread_s, 3_600) : undefined
   const day = (await marketStatus(c.env)).latest_nav_date
   if (day) await c.env.DB.prepare('DELETE FROM prebuild_run WHERE market_date = ?1').bind(day).run()

@@ -184,7 +184,7 @@ export function inactivityEmail(job: InactivityEmailJob, appUrl: string): Outgoi
 // ─── Consumer ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 type ConsumerEnv = SinkEnv &
-  Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'> & { EMAIL: SendEmail; EMAIL_FROM: string; APP_URL: string }
+  Pick<Env, 'ENGINE_POOL' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'> & { EMAIL: SendEmail; EMAIL_FROM: string; APP_URL: string }
 export const LOGIN_EXPIRY_MINUTES = 10
 
 export async function handleEmailBatch(batch: MessageBatch<EmailJob>, env: ConsumerEnv, sender?: EmailSender) {

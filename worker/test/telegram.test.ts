@@ -58,7 +58,20 @@ describe('alerts on Telegram', () => {
     expect(sent).toHaveLength(3)
   })
 
-  it('the D1 counter holds a second isolate back within the window', async () => {
+  it('while D1 is overloaded (the alert itself), the global gate still sends one message per window', async () => {
+    const sent = mockTelegram()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broken = new Proxy(env.DB, { get: () => () => { throw new Error('D1_ERROR: D1 DB is overloaded. Too many requests queued.') } })
+    const e = { ...tgEnv(), DB: broken } as typeof env
+    const now = Date.now() + 20 * ALERT_EVERY_MS
+    for (let i = 0; i < 5; i++) {
+      resetAlertThrottle() // a new isolate each time, as under real load
+      await raiseAlert(e, 'd1_overloaded', { where: 'api' }, now + i * 1000)
+    }
+    expect(sent).toHaveLength(1)
+  })
+
+  it('the global gate holds a second isolate back within the window', async () => {
     const sent = mockTelegram()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const now = Date.now() + 10 * ALERT_EVERY_MS

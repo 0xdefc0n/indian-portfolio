@@ -69,6 +69,18 @@ export class EnginePool extends DurableObject<Env> {
     this.save()
   }
 
+  /**
+   * The global mute for Telegram alerts (M16): true at most once per `kind` every `everyMs`. Here rather than in D1,
+   * because an alert is often about D1 itself being overloaded (the first load test flooded the group that way).
+   */
+  alertGate(kind: string, now: number, everyMs: number): boolean {
+    const key = `alert:${kind}`
+    const last = this.ctx.storage.kv.get<number>(key) ?? 0
+    if (now - last < everyMs) return false
+    this.ctx.storage.kv.put(key, now)
+    return true
+  }
+
   status(): PoolStatus {
     const now = Date.now()
     return { fast: this.core.status('fast', now), batch: this.core.status('batch', now), parked: { ...this.core.parked } }
