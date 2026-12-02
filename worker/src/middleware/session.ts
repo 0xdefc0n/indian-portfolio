@@ -7,6 +7,7 @@
 import { createMiddleware } from 'hono/factory'
 import { createAuth } from '../auth'
 import { consentFromDb, NOTICE_VERSION } from '../lib/consent'
+import { userRateLimit } from './rate-limit'
 import type { AppBindings } from '../types'
 
 export const requireSession = (opts: { fresh?: boolean; consent?: boolean } = {}) =>
@@ -25,6 +26,7 @@ export const requireSession = (opts: { fresh?: boolean; consent?: boolean } = {}
       passCookies()
       return c.json({ ok: false, code: 'unauthorized' }, 401)
     }
+    await userRateLimit(c.env, response.user.id) // §11: 120 requests per 60 s per user
     c.set('user', response.user)
     c.set('householdId', householdId)
     c.set('sessionId', response.session.id)

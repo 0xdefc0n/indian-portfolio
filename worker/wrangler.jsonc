@@ -36,7 +36,8 @@
       { "queue": "pf-parse", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq" },
       { "queue": "pf-rebuild", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
       { "queue": "pf-market", "max_batch_size": 10, "max_concurrency": 4, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
-      { "queue": "pf-email", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq" }
+      { "queue": "pf-email", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
+      { "queue": "pf-dlq", "max_batch_size": 100, "max_batch_timeout": 30, "max_concurrency": 1, "max_retries": 3 }
     ]
   },
 
@@ -117,7 +118,8 @@
           { "queue": "pf-parse-staging", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq-staging" },
           { "queue": "pf-rebuild-staging", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 5, "dead_letter_queue": "pf-dlq-staging" },
           { "queue": "pf-market-staging", "max_batch_size": 10, "max_concurrency": 4, "max_retries": 5, "dead_letter_queue": "pf-dlq-staging" },
-          { "queue": "pf-email-staging", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq-staging" }
+          { "queue": "pf-email-staging", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq-staging" },
+          { "queue": "pf-dlq-staging", "max_batch_size": 100, "max_batch_timeout": 30, "max_concurrency": 1, "max_retries": 3 }
         ]
       },
       // Rate-limit namespaces are account-wide: staging gets its own IDs so it never shares counters with production.
@@ -173,7 +175,8 @@
           { "queue": "pf-parse", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 10, "dead_letter_queue": "pf-dlq" },
           { "queue": "pf-rebuild", "max_batch_size": 1, "max_concurrency": 60, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
           { "queue": "pf-market", "max_batch_size": 10, "max_concurrency": 4, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
-          { "queue": "pf-email", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq" }
+          { "queue": "pf-email", "max_batch_size": 100, "max_batch_timeout": 1, "max_concurrency": 2, "max_retries": 5, "dead_letter_queue": "pf-dlq" },
+          { "queue": "pf-dlq", "max_batch_size": 100, "max_batch_timeout": 30, "max_concurrency": 1, "max_retries": 3 }
         ]
       },
       "ratelimits": [

@@ -1,6 +1,7 @@
 // The one way routes and jobs reach the engine: lease a slot from EnginePool, call that slot, release it.
 import type { AcquireOptions, AcquireResult, EngineClass } from '../pool-core'
 import { decodeWant } from '../market/stocks'
+import { raiseAlert } from './alerts'
 
 export type Busy = { ok: false; code: 'busy'; queued_ahead: number; eta_s: number; ticket?: number }
 export type Full = { ok: false; code: 'full'; retry_after: number }
@@ -109,7 +110,7 @@ async function callParse(engine: Fetcher, req: ParseRequest): Promise<EnginePars
     try {
       res = await engine.fetch('http://engine/parse', { method: 'POST', headers, body: req.bytes })
     } catch (err) {
-      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw err
+      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw engineFailure(err, 'parse')
       await scheduler.wait(CONNECT_RETRY_MS)
       continue
     }
@@ -120,6 +121,7 @@ async function callParse(engine: Fetcher, req: ParseRequest): Promise<EnginePars
       continue
     }
     if (body && body.ok === true) return body as EngineParse
+    if (res.status >= 500) raiseAlert('engine_5xx', { op: 'parse', status: res.status })
     return { ok: false, code: typeof body?.code === 'string' ? body.code : 'parse_error' }
   }
 }
@@ -179,7 +181,7 @@ async function callBuild(engine: Fetcher, body: string): Promise<EngineBuild> {
     try {
       res = await engine.fetch('http://engine/build', { method: 'POST', headers: { 'content-type': 'application/json' }, body })
     } catch (err) {
-      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw err
+      if (attempt >= CONNECT_RETRIES || (err as Error).name === 'EngineStartError') throw engineFailure(err, 'build')
       await scheduler.wait(CONNECT_RETRY_MS)
       continue
     }
@@ -200,8 +202,16 @@ async function callBuild(engine: Fetcher, body: string): Promise<EngineBuild> {
         stocksWant: decodeWant(res.headers.get('x-engine-stocks-want')),
       }
     }
+    if (res.status >= 500) raiseAlert('engine_5xx', { op: 'build', status: res.status })
     const err = await res.json<Record<string, unknown>>().catch(() => null)
     return { ok: false, code: typeof err?.code === 'string' ? err.code : 'build_error' }
   }
+}
+
+/** The engine couldn't be reached after the retries, or its container didn't start: alert, then pass the error on. */
+function engineFailure(err: unknown, op: 'parse' | 'build'): unknown {
+  const name = (err as Error)?.name ?? 'Error'
+  raiseAlert(name === 'EngineStartError' ? 'engine_start' : 'engine_5xx', { op, error: name })
+  return err
 }
 

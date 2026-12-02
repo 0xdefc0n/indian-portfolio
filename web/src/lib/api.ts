@@ -277,6 +277,7 @@ const MESSAGES: Record<string, string> = {
   disposable_email: "That looks like a temporary email address. Use an inbox you'll keep, or continue with Google.",
   turnstile_failed: "We couldn't check that you're not a bot. Try again.",
   rate_limited: "Too many sign-in emails. Wait a bit, then try again.",
+  too_many_requests: "That's a lot of requests in a short time. Wait a minute, then try again.",
   INVALID_OTP: "That code didn't work. Check it and try again.",
   OTP_EXPIRED: "That code has expired. Send a new one.",
   TOO_MANY_ATTEMPTS: "Too many tries with that code. Send a new one.",
@@ -367,7 +368,7 @@ async function readError(r: Response): Promise<ApiFailure> {
 
 function messageFor(status: number, code: string | null, data: Record<string, unknown>): string {
   if (code) return MESSAGES[code] ?? `Something went wrong (${code}).`
-  if (status === 429) return MESSAGES.rate_limited
+  if (status === 429) return MESSAGES.too_many_requests
   return typeof data.message === "string" ? data.message : `Request failed (${status})`
 }
 
@@ -486,6 +487,20 @@ export type BrokerOwner = { member_id: string } | { new_member_name: string }
 export type ManualAsset = { id: string; member_id: string | null; created_at: number; updated_at: number } & CalcAsset
 export type AssetBody = CalcAsset & { member_id: string | null }
 
+/** GET /api/usage (plan §11, M16): the fair-use limits and what this account has used of each. */
+export type UsageItem = { used: number; limit: number }
+export type Usage = {
+  uploads_today: UsageItem
+  uploads_month: UsageItem
+  failed_uploads_hour: UsageItem
+  exports_today: UsageItem
+  members: UsageItem
+  open_uploads: UsageItem
+  manual_assets: UsageItem
+  statements_per_member: number
+  upload_mb: number
+}
+
 export type AppConfig = {
   features: { cdsl_fetch: boolean; kfintech_auto: boolean; stocks: boolean }
   kfintech_form_url: string
@@ -586,6 +601,7 @@ export const api = {
   /** Delete the account and everything in it (crypto-shred). Needs a sign-in from the last 10 minutes. */
   deleteAccount: () => call<{ ok: true }>("/api/account", { ...json({ confirm: "DELETE" }), method: "DELETE" }),
   config: () => call<AppConfig>("/api/config"),
+  usage: () => call<Usage>("/api/usage"),
   /** The approval page (/link): looking a code up also claims it for this account. */
   linkRequest: (userCode: string) => call<LinkRequest>(`/api/link?user_code=${encodeURIComponent(userCode)}`),
   approveLink: (user_code: string) => call<{ ok: true }>("/api/link/approve", json({ user_code })),

@@ -49,7 +49,10 @@ const deviceSessionCookie = {
 
 const NO_TOKENS = { accessToken: null, refreshToken: null, idToken: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null }
 
-export function authOptions(env: AuthEnv, capture?: LoginCapture) {
+/** `ipLimits: false` only for the staging load test (a valid email-sink key; production has none), M16. */
+export type AuthOpts = { ipLimits?: boolean }
+
+export function authOptions(env: AuthEnv, capture?: LoginCapture, opts: AuthOpts = {}) {
   const secure = env.APP_URL.startsWith('https://')
   return {
     appName: 'PocketFolio',
@@ -78,7 +81,7 @@ export function authOptions(env: AuthEnv, capture?: LoginCapture) {
     // Sending emails is limited in /api/login/email (per address and per IP), since the plugins' send endpoints
     // aren't routed. Rule order matters: the first matching key wins.
     rateLimit: {
-      enabled: true,
+      enabled: opts.ipLimits !== false, // all of the rules below are per IP
       customStorage: d1RateLimitStorage(env.DB, env.BETTER_AUTH_SECRET),
       customRules: {
         '/sign-in/email-otp': { window: 600, max: 20 }, // per IP; each code also allows only 3 tries
@@ -153,5 +156,5 @@ export function authOptions(env: AuthEnv, capture?: LoginCapture) {
   } satisfies BetterAuthOptions
 }
 
-export const createAuth = (env: AuthEnv, capture?: LoginCapture) => betterAuth(authOptions(env, capture))
+export const createAuth = (env: AuthEnv, capture?: LoginCapture, opts?: AuthOpts) => betterAuth(authOptions(env, capture, opts))
 export type Auth = ReturnType<typeof createAuth>

@@ -17,6 +17,12 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },
         miniflare: {
+          // Every test request comes from one IP and the suite makes thousands: the real limits (§11) would trip.
+          // test/hardening.test.ts checks the wiring with fake limiters instead.
+          ratelimits: {
+            RL_USER: { namespace_id: '1001', simple: { limit: 1_000_000, period: 60 } },
+            RL_IP: { namespace_id: '1002', simple: { limit: 1_000_000, period: 60 } },
+          },
           bindings: {
             ENGINE_SHARED_SECRET: 'test-only-engine-key',
             ENGINE_FAST_MAX: '3',

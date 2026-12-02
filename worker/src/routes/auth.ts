@@ -27,7 +27,9 @@ const ALLOWED = new Set([
 authRoutes.all('/auth/*', async (c) => {
   const path = new URL(c.req.url).pathname.replace(/^\/api\/auth/, '').replace(/\/+$/, '')
   if (!ALLOWED.has(`${c.req.method} ${path}`)) return c.json({ ok: false, code: 'not_found' }, 404)
-  return createAuth(c.env).handler(c.req.raw)
+  // The staging load test signs thousands of synthetic users in from one machine: its sink key lifts the per-IP limits.
+  const loadTest = sinkKeyValid(c.env, c.req.header('x-email-sink-key'))
+  return createAuth(c.env, undefined, { ipLimits: !loadTest }).handler(c.req.raw)
 })
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/
@@ -57,7 +59,9 @@ authRoutes.post('/login/email', async (c) => {
     return c.json({ ok: false, code: 'turnstile_failed' }, 400)
   }
 
-  for (const [key, rule] of [[`login-email:addr:${email}`, PER_EMAIL], [`login-email:ip:${ip ?? 'none'}`, PER_IP]] as const) {
+  // The per-IP rule doesn't apply to the staging load test (all its synthetic users come from one machine).
+  const rules = [[`login-email:addr:${email}`, PER_EMAIL], ...(testBypass ? [] : [[`login-email:ip:${ip ?? 'none'}`, PER_IP] as const])] as const
+  for (const [key, rule] of rules) {
     const r = await consume(c.env.DB, c.env.BETTER_AUTH_SECRET, key, rule)
     if (!r.allowed) {
       c.header('Retry-After', String(r.retryAfter))

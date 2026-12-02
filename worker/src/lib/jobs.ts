@@ -10,6 +10,7 @@
 // tries are, at most 3). Its place in the queue is its EnginePool ticket (`seq`).
 //
 // Privacy (§0.1): logs carry the job id's status changes, codes, counts and durations only.
+import { noteD1Error, raiseAlert, STUCK_JOB_MS } from './alerts'
 import { auditJobStatement } from './audit'
 import { deleteBlobs, isUuid, openPdf, sealPdf } from './blob'
 import type { Vault } from './crypto'
@@ -182,6 +183,7 @@ export async function handleParseBatch(batch: MessageBatch<ParseMessage>, env: E
       if (next.requeue !== undefined) await parseQueue.send(env, { job_id: jobId }, next.requeue)
       msg.ack()
     } catch (err) {
+      noteD1Error(err, 'parse')
       console.error('parse_job_error', (err as Error).name)
       msg.retry({ delaySeconds: 30 })
     }
@@ -495,7 +497,7 @@ export async function cancelJob(t: Tenant, jobId: string): Promise<boolean> {
 
 // ─── tmp-sweep cron (hourly, §10.3) ─────────────────────────────────────────────────────────────────────────────
 
-export type SweepResult = { expired: number; leftovers: number; resent: number; parked: number }
+export type SweepResult = { expired: number; leftovers: number; resent: number; parked: number; stuck: number }
 
 /** tmp-sweep (§10.3): hourly at :15. Not exported from src/index.ts: workerd refuses non-handler exports there. */
 export const TMP_SWEEP_CRON = '15 * * * *'
@@ -561,12 +563,17 @@ export async function tmpSweep(env: Env, now = Date.now()): Promise<SweepResult>
     await parseQueue.sendBatch(env, lostIds.slice(i, i + 100).map((job_id) => ({ job_id })))
   }
 
-  const parked = await db
-    .prepare('SELECT COUNT(*) AS n, COALESCE(SUM(pdf_bytes), 0) AS b FROM parse_job WHERE blob_key IS NOT NULL')
-    .first<{ n: number; b: number }>()
+  const [parkedRes, stuckRes] = await db.batch<{ n: number; b: number }>([
+    db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(pdf_bytes), 0) AS b FROM parse_job WHERE blob_key IS NOT NULL'),
+    // A job still queued an hour after the upload means the queue is stuck (plan §17 Phase 6).
+    db.prepare(`SELECT COUNT(*) AS n, 0 AS b FROM parse_job WHERE status = 'queued' AND created_at < ?1`).bind(now - STUCK_JOB_MS),
+  ])
+  const parked = parkedRes?.results[0]
+  const stuck = stuckRes?.results[0]?.n ?? 0
   await enginePool(env).setParked(parked?.n ?? 0, parked?.b ?? 0)
+  if (stuck) raiseAlert('stuck_jobs', { count: stuck })
 
-  const result = { expired: expiredIds.length, leftovers: leftoverIds.length, resent: lostIds.length, parked: parked?.n ?? 0 }
+  const result = { expired: expiredIds.length, leftovers: leftoverIds.length, resent: lostIds.length, parked: parked?.n ?? 0, stuck }
   console.log('tmp_sweep', result)
   return result
 }

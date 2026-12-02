@@ -1,6 +1,7 @@
 // PocketFolio Worker (plan §4). Static assets (web/dist, SPA fallback) are served by the platform;
 // only /api/*, "/" and /landing reach this code (assets.run_worker_first in wrangler.jsonc).
 import { Hono } from 'hono'
+import { handleDlqBatch, noteD1Error } from './lib/alerts'
 import { CLEANUP_CRON, cleanup } from './lib/cleanup'
 import { consentFromDb, NOTICE_VERSION } from './lib/consent'
 import { LINKED_NOTICE_SQL, NEW_DEVICE_MS, parseLinkedNotice } from './lib/devices'
@@ -15,12 +16,15 @@ import { PRICE_CRONS } from './market/prices'
 import { refreshHolidays } from './market/holidays'
 import { AMC_CRON, requestAmc } from './market/amc-scrape'
 import { requestStocks, STOCKS_CRON } from './market/stocks'
+import { ipRateLimit } from './middleware/rate-limit'
 import { requireSession } from './middleware/session'
+import { withApiHeaders } from './lib/security-headers'
 import { accountRoutes } from './routes/account'
 import { assetRoutes } from './routes/assets'
 import { authRoutes } from './routes/auth'
 import { deviceRoutes } from './routes/devices'
 import { fireRoutes } from './routes/fire'
+import { loadTestRoutes } from './routes/loadtest'
 import { jobRoutes } from './routes/jobs'
 import { marketRoutes } from './routes/market'
 import { memberRoutes } from './routes/members'
@@ -29,6 +33,7 @@ import { portfolioRoutes } from './routes/portfolio'
 import { sipRoutes } from './routes/sips'
 import { statementRoutes } from './routes/statements'
 import { tradebookRoutes } from './routes/tradebooks'
+import { usageRoutes } from './routes/usage'
 import type { AppBindings, AppEnv } from './types'
 
 export { EngineBatch, EngineFast } from './engine'
@@ -38,6 +43,9 @@ export { MarketGateway } from './market-gateway'
 type EngineHealth = { ok: boolean; version: string; isin_db: string | null; busy: boolean }
 
 const app = new Hono<AppBindings>().basePath('/api')
+
+// Before every route: the per-IP limit (§11). The per-user one is in requireSession.
+app.use('*', ipRateLimit)
 
 // Deep health: Worker → EnginePool → EngineFast-<n> (fill-first, so normally -0) → engine GET /health.
 app.get('/health', async (c) => {
@@ -60,6 +68,7 @@ app.get('/health', async (c) => {
 app.route('/', authRoutes)
 app.route('/', deviceRoutes) // QR login and /link; the signed-in routes there take requireSession themselves
 app.route('/', marketRoutes)
+app.route('/', loadTestRoutes) // staging only: 404 without the email-sink key (M16)
 
 const KFINTECH_FORM_URL = 'https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement'
 app.get('/config', (c) =>
@@ -110,6 +119,7 @@ app.route('/', assetRoutes)
 app.route('/', tradebookRoutes)
 app.route('/', fireRoutes)
 app.route('/', metricRoutes)
+app.route('/', usageRoutes)
 
 app.notFound((c) => c.json({ ok: false, code: 'not_found' }, 404))
 
@@ -119,6 +129,7 @@ app.onError((err, c) => {
     if (typeof err.extra.retry_after === 'number') c.header('Retry-After', String(err.extra.retry_after))
     return c.json({ ok: false, code: err.code, ...err.extra }, err.status)
   }
+  noteD1Error(err, 'api')
   console.error('api_error', err.name)
   if (err instanceof EngineUnavailable || err.name === 'EngineStartError') {
     return c.json({ ok: false, code: 'engine_unavailable' }, 502)
@@ -132,11 +143,12 @@ class EngineUnavailable extends Error {
 }
 
 export default {
-  fetch(req, env, ctx) {
+  async fetch(req, env, ctx) {
     const { pathname } = new URL(req.url)
+    // Pages get their security headers from web/dist/_headers, also through env.ASSETS (M16).
     if (pathname === '/') return serveHome(req, env) // signed in → the app, otherwise the landing page (plan §21.2)
     if (pathname === LANDING_PATH) return landingRedirect(req)
-    return app.fetch(req, env, ctx)
+    return withApiHeaders(await app.fetch(req, env, ctx))
   },
 
   // Dispatch on event.cron (wrangler.jsonc triggers).
@@ -182,6 +194,7 @@ export default {
 
   // Queue names carry an environment suffix (pf-email-staging). A queue with no consumer here retries (then the DLQ).
   async queue(batch, env) {
+    if (batch.queue.startsWith('pf-dlq')) return handleDlqBatch(batch) // alerts (M16)
     if (batch.queue.startsWith('pf-email')) return handleEmailBatch(batch as MessageBatch<EmailJob>, env)
     if (batch.queue.startsWith('pf-parse')) return handleParseBatch(batch as MessageBatch<ParseMessage>, env)
     if (batch.queue.startsWith('pf-market')) return handleMarketBatch(batch as MessageBatch<MarketMessage>, env)

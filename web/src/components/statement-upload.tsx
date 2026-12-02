@@ -9,6 +9,7 @@ import { CheckIcon, ChevronDownIcon, FileUpIcon, Loader2Icon } from "lucide-reac
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -399,6 +400,9 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
             eCAS lists every share and ETF in your demat account, with its funds. The password is usually the PAN in
             capital letters. No CDSL statement?{" "}
             <button type="button" className={LINK} onClick={() => pickSource("broker")}>Add a broker file</button>.
+            <span className="mt-2 flex flex-wrap items-center gap-2">
+              Fetching it for you with a CDSL OTP <Badge variant="secondary">Coming soon</Badge>
+            </span>
           </p>
         )}
       </div>

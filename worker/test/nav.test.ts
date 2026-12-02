@@ -289,10 +289,11 @@ describe('fetch failures', () => {
     const sleep = async () => {}
     mockFetch(() => text('', 503))
     expect(await navIngest(env, { now: night(D, 17), sleep })).toMatchObject({ ok: false, error_class: 'FetchError', inserted: 0 })
-    expect(errors.mock.calls.filter((c) => c[0] === 'nav_fetch_alert')).toHaveLength(0)
+    const navAlerts = () => errors.mock.calls.filter((c) => (c[0] as { alert?: string } | undefined)?.alert === 'nav_fetch')
+    expect(navAlerts()).toHaveLength(0)
     mockFetch(() => text('<!DOCTYPE html><html>…</html>')) // 200, but not the file
     expect(await navIngest(env, { now: night(D, 20), sleep })).toMatchObject({ ok: false, error_class: 'AmfiFormatError' })
-    expect(errors.mock.calls.filter((c) => c[0] === 'nav_fetch_alert')).toEqual([['nav_fetch_alert', { job: 'nav-ingest', error_class: 'AmfiFormatError' }]])
+    expect(navAlerts()).toEqual([[{ alert: 'nav_fetch', job: 'nav-ingest', error_class: 'AmfiFormatError' }]])
     expect(await n('SELECT COUNT(*) AS n FROM nav_run WHERE ok = 0')).toBe(2)
   })
 })

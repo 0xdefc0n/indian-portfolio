@@ -4,6 +4,8 @@
 import { createHash } from 'node:crypto'
 
 export type FixturePage = string[] // one text line per entry; a line may hold several space-separated items
+// A raw content stream (PDF operators; font /F1 is Helvetica), for pages that need positioned text or drawn lines.
+export type RawPage = { content: string }
 
 export type FixtureOptions = {
   userPassword?: string // encrypt when set
@@ -73,9 +75,9 @@ function standardSecurity(user: string, owner: string, id: Uint8Array) {
 const objectKey = (key: Uint8Array, num: number) =>
   md5(key, Uint8Array.from([num & 255, (num >> 8) & 255, (num >> 16) & 255, 0, 0])).subarray(0, 16)
 
-const escapeText = (s: string) => s.replace(/[\\()]/g, (c) => '\\' + c)
+export const escapeText = (s: string) => s.replace(/[\\()]/g, (c) => '\\' + c)
 
-export function makePdf(pages: FixturePage[], opts: FixtureOptions = {}): Uint8Array {
+export function makePdf(pages: (FixturePage | RawPage)[], opts: FixtureOptions = {}): Uint8Array {
   const id = md5(enc.encode(`fixture-${pages.length}-${opts.userPassword ?? ''}`))
   const sec = opts.userPassword !== undefined ? standardSecurity(opts.userPassword, opts.ownerPassword ?? 'owner', id) : null
 
@@ -107,9 +109,11 @@ export function makePdf(pages: FixturePage[], opts: FixtureOptions = {}): Uint8A
   obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
 
   const filler = 'Lorem ipsum dolor sit amet 0123456789 consectetur adipiscing elit sed do eiusmod tempor'
-  pages.forEach((lines, i) => {
+  pages.forEach((page, i) => {
     const pageNum = firstPage + i * 2
-    const all = [...lines, ...Array.from({ length: opts.linesPerPage ?? 0 }, () => filler)]
+    obj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageNum + 1} 0 R >>`)
+    if (!Array.isArray(page)) return stream(pageNum + 1, enc.encode(page.content))
+    const all = [...page, ...Array.from({ length: opts.linesPerPage ?? 0 }, () => filler)]
     const ops = ['BT', '/F1 9 Tf', '11 TL', '36 806 Td']
     // Each space-separated word is its own Tj, like real statements, so the text arrives in several items.
     for (const line of all) {
@@ -117,7 +121,6 @@ export function makePdf(pages: FixturePage[], opts: FixtureOptions = {}): Uint8A
       ops.push('T*')
     }
     ops.push('ET')
-    obj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageNum + 1} 0 R >>`)
     stream(pageNum + 1, enc.encode(ops.join('\n')))
   })
 
