@@ -2,7 +2,7 @@
 // (docs/design/M25_LANDING_SPEC.md): one DOM for desktop and phone, restyled below md where the phone design differs
 // (no boxes, swipe rows, a timeline, a switch instead of the table). Prerendered; the demo card and the FIRE teaser
 // hydrate and run in the browser only. The words and demo figures are in lib/landing.ts; all of them are made up.
-import { ArrowRightIcon, CheckIcon, FileXIcon, KeyRoundIcon, LockIcon, MailXIcon, MinusIcon, PlusIcon, ScaleIcon, Trash2Icon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, FileXIcon, KeyRoundIcon, LockIcon, MailXIcon, PlusIcon, ScaleIcon, Trash2Icon, XIcon } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { Link } from "wouter"
 
@@ -244,36 +244,48 @@ function WhatYoullSee() {
   )
 }
 
+/** A green tick for what works, a red cross for what doesn't (the gain and loss tokens). */
 function Mark({ yes }: { yes: boolean }) {
-  return yes ? <CheckIcon role="img" aria-label="Yes" className="size-[18px] shrink-0 text-gain" strokeWidth={2.3} /> : <MinusIcon role="img" aria-label="No" className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={2} />
+  return yes ? (
+    <CheckIcon role="img" aria-label="Yes" className="size-[18px] shrink-0 text-gain" strokeWidth={2.3} />
+  ) : (
+    <XIcon role="img" aria-label="No" className="size-[18px] shrink-0 text-loss" strokeWidth={2.3} />
+  )
 }
 
 function Compare() {
-  const [col, setCol] = useState<"0" | "1" | "2">("2")
-  const labels = ["Spreadsheet", "Other apps", "PocketFolio"]
+  const [col, setCol] = useState<"0" | "1" | "2">("0")
+  const labels = ["PocketFolio", "Spreadsheet", "Other apps"]
+  const last = COMPARE.length - 1
   return (
     <section aria-labelledby="why" className={section}>
       <h2 id="why" className={cn(h2, "reveal max-w-[760px]")}>Why not a spreadsheet, or an app everyone has to join?</h2>
-      {/* Desktop: the table */}
-      <div className="glass reveal mt-9 hidden overflow-x-auto rounded-[24px] px-7 py-2 md:block">
-        <table className="w-full border-collapse text-[15px]">
+      {/* Desktop: the table. The PocketFolio column is lit (index.css .pf-col), fading in as the rows arrive. */}
+      <div className="glass reveal mt-9 hidden overflow-x-auto rounded-[24px] px-7 py-5 md:block">
+        <table className="w-full border-separate border-spacing-0 text-[15px]">
           <thead>
             <tr>
               <th scope="col" className="py-[18px] text-left font-medium"><span className="sr-only">What you need</span></th>
               {COMPARE_COLUMNS.map((c, i) => (
-                <th key={c} scope="col" className={cn("px-3 py-[18px] text-left", i === 2 ? "w-[18%] font-semibold text-primary" : "w-[21%] font-medium text-muted-foreground")}>{c}</th>
+                <th
+                  key={c}
+                  scope="col"
+                  className={cn("px-4 py-[18px] text-left", i === 0 ? "pf-col pf-col-top w-[24%] text-base font-semibold text-primary" : "w-[21%] font-medium text-muted-foreground")}
+                >
+                  {c}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {COMPARE.map((r) => (
-              <tr key={r.need} className="reveal border-t border-border">
-                <th scope="row" className="py-[18px] text-left font-normal">{r.need}</th>
+            {COMPARE.map((r, ri) => (
+              <tr key={r.need} className="reveal">
+                <th scope="row" className="border-t border-border py-[18px] pr-4 text-left font-normal">{r.need}</th>
                 {r.cells.map(([yes, text], i) => (
-                  <td key={i} className="px-3 py-[18px] text-muted-foreground">
+                  <td key={i} className={cn("border-t border-border px-4 py-[18px] text-muted-foreground", i === 0 && "pf-col", i === 0 && ri === last && "pf-col-bottom")}>
                     <span className="inline-flex items-center gap-2">
                       <Mark yes={yes} />
-                      <span className={i === 2 ? "font-medium text-foreground" : undefined}>{text}</span>
+                      <span className={i === 0 ? "font-medium text-foreground" : undefined}>{text}</span>
                     </span>
                   </td>
                 ))}
@@ -282,7 +294,7 @@ function Compare() {
           </tbody>
         </table>
       </div>
-      {/* Phone: one list, with a switch between the three */}
+      {/* Phone: one list, with a switch between the three; PocketFolio's list is lit the same way */}
       <div className="md:hidden">
         <Segmented
           kind="radio"
@@ -292,11 +304,11 @@ function Compare() {
           className="reveal mt-[22px] flex w-full [&>button]:flex-1"
           options={labels.map((l, i) => ({ id: String(i) as "0" | "1" | "2", label: l }))}
         />
-        <ul className="reveal mt-2">
+        <ul className={cn("reveal mt-3 rounded-2xl px-4 transition-[background-color,box-shadow] duration-500 ease-out", col === "0" && "pf-list")}>
           {COMPARE.map((r) => {
             const [yes, , line] = r.cells[Number(col)]!
             return (
-              <li key={r.need} className="flex items-start gap-3 border-b border-border py-4">
+              <li key={r.need} className="flex items-start gap-3 border-b border-border py-4 last:border-b-0">
                 <span className="mt-px"><Mark yes={yes} /></span>
                 <span className="flex-1 text-[15px] leading-snug">
                   {r.need}

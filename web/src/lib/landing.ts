@@ -74,25 +74,38 @@ export const STEPS = [
   },
 ] as const
 
-export const COMPARE_COLUMNS = ["A spreadsheet", "Apps where each person signs up", "PocketFolio"] as const
+/** PocketFolio first (owner, 2026-12-02). */
+export const COMPARE_COLUMNS = ["PocketFolio", "A spreadsheet", "Other apps"] as const
 
-/** Desktop: one table. Phone: a switch between the three columns, with a fuller line for each. */
+/**
+ * Desktop: one table. Phone: a switch between the three columns, with a fuller line for each. Each cell is [good?,
+ * table text, phone line]. Every PocketFolio cell is something the app does today; "other apps" are the family
+ * features the blog compares (MF Central and Groww: each person signs up with their PAN and an OTP).
+ */
 export const COMPARE: readonly { need: string; cells: readonly [boolean, string, string][] }[] = [
   {
     need: "Nobody else has to install anything or sign up",
-    cells: [[true, "Yes", "But someone keeps it up to date"], [false, "No", "Each person needs an account, often an OTP"], [true, "Yes", "Only you sign in"]],
+    cells: [[true, "Yes", "Only you sign in"], [true, "Yes", "But someone keeps it up to date"], [false, "No", "Each person needs an account"]],
+  },
+  {
+    need: "No PAN to type in, no OTP to share",
+    cells: [[true, "Read from statement", "The PAN is read from each statement"], [true, "Yes", "Nothing to share"], [false, "Each person gives a PAN and an OTP", "Each person signs up with a PAN and an OTP"]],
+  },
+  {
+    need: "Works without a demat account",
+    cells: [[true, "Yes", "A CAMS or KFintech statement is enough for funds"], [true, "Yes", "Yes"], [false, "Broker apps need one with them", "Broker apps need an account with them"]],
   },
   {
     need: "Prices and returns update on their own",
-    cells: [[false, "No", "You type them in"], [true, "Yes", "Yes"], [true, "Yes, every day", "Every day"]],
+    cells: [[true, "Yes, every day", "Every day"], [false, "No", "You type them in"], [true, "Yes", "Yes"]],
   },
   {
     need: "Funds, shares, deposits and gold in one view",
-    cells: [[false, "If you type them in", "Only what you type in"], [false, "Often split across apps", "Often split across apps"], [true, "Yes", "All of them, together"]],
+    cells: [[true, "Yes", "All of them, together"], [false, "If you type them in", "Only what you type in"], [false, "Often split across apps", "Often split across apps"]],
   },
   {
     need: "Doesn't read your email or SMS",
-    cells: [[true, "Yes", "It reads nothing"], [false, "Some do", "Some do"], [true, "Never", "Never"]],
+    cells: [[true, "Never", "Never"], [true, "Yes", "It reads nothing"], [false, "Some do", "Some do"]],
   },
 ]
 

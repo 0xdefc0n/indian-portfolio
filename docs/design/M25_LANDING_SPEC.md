@@ -109,6 +109,12 @@ Built as `web/src/pages/landing.tsx`, with its words in `web/src/lib/landing.ts`
 - **The shield** fades in like the rest, then plays its lock once (light around the edge, shackle clicks shut, glow
   brightens) when it comes into view, on desktop and phone alike, instead of being tied to scrolling on phones.
 - **The FAQ opens one answer at a time** (owner, 2026-12-02).
+- **The comparison (owner, 2026-12-02):** PocketFolio is the first column, lit with a soft gold tint, a gold edge and
+  the hairline, fading in row by row (on phones, its list sits in the same tinted box and is shown first). "Apps where
+  each person signs up" is now "Other apps". Two rows added: "No PAN to type in, no OTP to share" (PocketFolio reads
+  the PAN from each statement, D19; MF Central and Groww ask each person for a PAN and an OTP, per the blog's sources)
+  and "Works without a demat account" (a CAMS or KFintech statement covers mutual funds; broker apps need an account
+  with them). What doesn't work is a red cross (the loss token) beside the green tick.
 - **No "See a demo family" button** (owner, 2026-12-02): the hero and the closing section have one button, "Get started
   free". The demo card stays beside the hero.
 - **The sliders** are drawn with the tokens (gold fill on a faint track); the browser's own track turned near-black in

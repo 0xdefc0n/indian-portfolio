@@ -303,3 +303,11 @@
    paint, so a fade would hold the page's LCP back by the length of the animation. */
 @keyframes rise-in-place { from { transform: translateY(14px); } to { transform: none; } }
 .rise-text { animation: rise-in-place 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* The comparison's PocketFolio column (landing, owner 2026-12-02): a soft gold tint with a thin gold edge and the gold
+   hairline on top. Hidden while its row waits to appear, then it fades in, so the highlight builds row by row. */
+.pf-col { --pf-edge: color-mix(in srgb, var(--primary) 32%, transparent); background-color: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge); transition: background-color .9s ease .2s, box-shadow .9s ease .2s; }
+.pf-col-top { position: relative; border-top-left-radius: 18px; border-top-right-radius: 18px; box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge), inset 0 1px 0 var(--pf-edge); }
+.pf-col-top::after { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--hairline), transparent); }
+.pf-col-bottom { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge), inset 0 -1px 0 var(--pf-edge); }
+.reveal-pending .pf-col, .reveal-pending.pf-col { background-color: transparent; box-shadow: none; }
+.pf-list { background-color: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 32%, transparent); }
