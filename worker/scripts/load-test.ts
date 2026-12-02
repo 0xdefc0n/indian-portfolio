@@ -389,15 +389,28 @@ async function pollSpa() {
   console.log(`${r429 === 0 && r5xx === 0 && ready === users.length ? 'ok  ' : 'FAIL'} every client saw its dashboard ready, no 429, no 5xx`)
 }
 
+/** Delete every synthetic account: one worker per first character of the user id, each until its slice is empty. */
 async function cleanup() {
   let left = Infinity
   let deleted = 0
   const t0 = Date.now()
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'.split('')
+  await pool(chars, opt('concurrency', 16), async (prefix) => {
+    for (;;) {
+      const r = await api('/api/test/load/purge', { body: { limit: 50, prefix } })
+      if (r.status !== 200) throw new Error(`purge ${r.status}`)
+      deleted += Number(r.body?.deleted ?? 0)
+      left = Number(r.body?.left ?? 0)
+      if (!Number(r.body?.deleted ?? 0)) break // this slice is empty
+    }
+  })
+  // Anything left over (an id outside the slices): one more pass without a prefix.
   while (left > 0) {
     const r = await api('/api/test/load/purge', { body: { limit: 50 } })
     if (r.status !== 200) throw new Error(`purge ${r.status}`)
     deleted += Number(r.body?.deleted ?? 0)
     left = Number(r.body?.left ?? 0)
+    if (!Number(r.body?.deleted ?? 0)) break
   }
   writeFileSync(statePath, JSON.stringify({ users: {} }))
   const s = await api('/api/test/load/stats')
