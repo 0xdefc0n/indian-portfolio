@@ -109,6 +109,9 @@ Built as `web/src/pages/landing.tsx`, with its words in `web/src/lib/landing.ts`
 - **The shield** fades in like the rest, then plays its lock once (light around the edge, shackle clicks shut, glow
   brightens) when it comes into view, on desktop and phone alike, instead of being tied to scrolling on phones.
 - **The FAQ opens one answer at a time** (owner, 2026-12-02).
+- **The hero's background (owner, 2026-12-02: "plain; something smooth, not eye-catching"):** a faint dot grid (the
+  `--dots` token) fading out from the middle, and two soft gold glows that drift slowly (about 30 s a sweep, transform
+  only), from behind the header to just past the hero. Still with reduced motion. It replaces the phone-only glow.
 - **The comparison (owner, 2026-12-02):** PocketFolio is the first column, lit with a soft gold tint, a gold edge and
   the hairline, fading in row by row (on phones, its list sits in the same tinted box and is shown first). "Apps where
   each person signs up" is now "Other apps". Two rows added: "No PAN to type in, no OTP to share" (PocketFolio reads

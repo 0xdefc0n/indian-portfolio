@@ -304,10 +304,22 @@
 @keyframes rise-in-place { from { transform: translateY(14px); } to { transform: none; } }
 .rise-text { animation: rise-in-place 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 /* The comparison's PocketFolio column (landing, owner 2026-12-02): a soft gold tint with a thin gold edge and the gold
-   hairline on top. Hidden while its row waits to appear, then it fades in, so the highlight builds row by row. */
-.pf-col { --pf-edge: color-mix(in srgb, var(--primary) 32%, transparent); background-color: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge); transition: background-color .9s ease .2s, box-shadow .9s ease .2s; }
+   hairline on top. It arrives with its row (each row fades in), so the highlight builds row by row; the tint itself
+   isn't animated, which keeps every animation on the compositor. Fixed px tops on the hero glows (below) keep them
+   from moving when the hero's height settles (a layout shift, even though they're invisible). */
+.pf-col { --pf-edge: color-mix(in srgb, var(--primary) 32%, transparent); background-color: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge); }
 .pf-col-top { position: relative; border-top-left-radius: 18px; border-top-right-radius: 18px; box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge), inset 0 1px 0 var(--pf-edge); }
 .pf-col-top::after { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--hairline), transparent); }
 .pf-col-bottom { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; box-shadow: inset 1px 0 0 var(--pf-edge), inset -1px 0 0 var(--pf-edge), inset 0 -1px 0 var(--pf-edge); }
-.reveal-pending .pf-col, .reveal-pending.pf-col { background-color: transparent; box-shadow: none; }
 .pf-list { background-color: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 32%, transparent); }
+/* The landing hero's background (owner, 2026-12-02: "plain; something smooth, not eye-catching"): a faint dot grid
+   (the --dots token, as on the glass cards) fading out from the middle, and two soft gold glows that drift slowly
+   (transform only, so the compositor moves them; about 30 s a sweep). Still with reduced motion. */
+.hero-bg { mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+.hero-dots { background-image: radial-gradient(var(--dots) 1.1px, transparent 1.4px); background-size: 22px 22px; mask-image: radial-gradient(ellipse 70% 75% at 55% 35%, #000 25%, transparent 75%); }
+.hero-glow { position: absolute; border-radius: 9999px; will-change: transform; }
+.hero-glow-a { width: 720px; height: 720px; right: -8%; top: -170px; background: radial-gradient(closest-side, color-mix(in srgb, var(--gold) 15%, transparent), transparent); animation: hero-drift-a 30s ease-in-out infinite alternate; }
+.hero-glow-b { width: 560px; height: 560px; left: -10%; top: 240px; background: radial-gradient(closest-side, color-mix(in srgb, var(--gold) 8%, transparent), transparent); animation: hero-drift-b 36s ease-in-out infinite alternate; }
+@keyframes hero-drift-a { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-90px, 50px, 0); } to { transform: translate3d(-30px, 110px, 0); } }
+@keyframes hero-drift-b { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(110px, -40px, 0); } to { transform: translate3d(60px, -90px, 0); } }
+@media (prefers-reduced-motion: reduce) { .hero-glow { animation: none !important; } }

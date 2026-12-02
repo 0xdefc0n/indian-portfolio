@@ -90,7 +90,12 @@ function DemoFamily() {
 function Hero() {
   return (
     <section className={cn(wrap, "relative grid items-center gap-16 pt-5 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:pt-[72px] max-md:gap-0")}>
-      <Glow className="-top-36 -right-40" />
+      {/* Full-width ambient background, from behind the header to just past the hero (index.css .hero-bg) */}
+      <div aria-hidden className="hero-bg pointer-events-none absolute -top-[68px] -bottom-28 left-1/2 -z-10 w-screen -translate-x-1/2 overflow-hidden">
+        <div className="hero-dots absolute inset-0" />
+        <div className="hero-glow hero-glow-a" />
+        <div className="hero-glow hero-glow-b" />
+      </div>
       <div className="rise-text relative">
         <h1 className="max-w-[620px] text-[40px] leading-[1.06] font-semibold tracking-[-0.03em] text-balance md:text-[60px] md:leading-[1.04] md:tracking-[-0.025em]">{HEADLINE}</h1>
         <p className="mt-4 hidden max-w-[560px] text-[19px] leading-[1.55] text-muted-foreground md:mt-6 md:block">{HERO_SUB}</p>
