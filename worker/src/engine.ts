@@ -90,12 +90,14 @@ abstract class EngineContainer extends DurableObject<Env> {
     const t0 = Date.now()
     let phase = 'start'
     try {
+      // Outbound routes first, as in Cloudflare's own example ("Call it before or after starting the container";
+      // it "resolves when the intercept rule is installed"). Registered after start(), the call waited on the
+      // container being provisioned and sometimes hung for minutes in production (M17). It keeps the whole start
+      // budget as a safety net. Intercepts end with the container, so every start registers them again.
+      phase = 'route_outbound'
+      await withDeadline(this.routeOutbound(container), READY_TIMEOUT_MS, phase)
       phase = 'start'
       this.startContainer(container)
-      // Waits for the container to be provisioned (image pull on a cold host: 10-20 s in production, M17), so it gets
-      // the whole start budget, not a step's.
-      phase = 'route_outbound'
-      await withDeadline(this.routeOutbound(container), Math.max(1, t0 + READY_TIMEOUT_MS - Date.now()), phase)
       phase = 'inactivity_timeout'
       await withDeadline(container.setInactivityTimeout(INACTIVITY_MS), STEP_TIMEOUT_MS, phase)
       phase = 'ready'
