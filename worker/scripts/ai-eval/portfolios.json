@@ -1,0 +1,74 @@
+{
+  "_note": "Synthetic portfolios for the M31 AI cost study. Invented amounts; public fund and company names only. This is the data-minimised shape the model would get (plan §21.8): no names, PANs, folios, emails or statement text.",
+  "A": {
+    "label": "Couple in their 30s, 2 members",
+    "as_of": "2026-11-30",
+    "currency": "INR",
+    "members": [{ "id": "m1", "age_band": "30-34" }, { "id": "m2", "age_band": "30-34" }],
+    "totals": { "value": 4210000, "invested": 3380000, "xirr_pct": 13.1 },
+    "allocation_pct": { "equity": 78.4, "debt": 9.1, "cash_like": 4.8, "gold": 0, "fixed_deposits": 7.7 },
+    "holdings": [
+      { "member": "m1", "kind": "mf", "name": "Parag Parikh Flexi Cap Fund - Direct Growth", "category": "Equity: Flexi Cap", "plan": "direct", "ter_pct": 0.63, "value": 980000, "weight_pct": 23.3, "xirr_pct": 17.2, "ret_1y_pct": 11.4, "ret_3y_pct": 19.8, "benchmark_score": 78 },
+      { "member": "m1", "kind": "mf", "name": "Mirae Asset Large Cap Fund - Regular Growth", "category": "Equity: Large Cap", "plan": "regular", "ter_pct": 1.53, "value": 610000, "weight_pct": 14.5, "xirr_pct": 11.0, "ret_1y_pct": 6.1, "ret_3y_pct": 12.9, "benchmark_score": 41 },
+      { "member": "m2", "kind": "mf", "name": "Axis Bluechip Fund - Regular Growth", "category": "Equity: Large Cap", "plan": "regular", "ter_pct": 1.59, "value": 540000, "weight_pct": 12.8, "xirr_pct": 9.4, "ret_1y_pct": 4.8, "ret_3y_pct": 10.7, "benchmark_score": 29 },
+      { "member": "m2", "kind": "mf", "name": "Quant Small Cap Fund - Direct Growth", "category": "Equity: Small Cap", "plan": "direct", "ter_pct": 0.64, "value": 720000, "weight_pct": 17.1, "xirr_pct": 21.5, "ret_1y_pct": -3.2, "ret_3y_pct": 24.6, "benchmark_score": 66 },
+      { "member": "m1", "kind": "mf", "name": "Axis ELSS Tax Saver Fund - Regular Growth", "category": "Equity: ELSS", "plan": "regular", "ter_pct": 1.52, "value": 210000, "weight_pct": 5.0, "xirr_pct": 8.9, "ret_1y_pct": 5.5, "ret_3y_pct": 9.8, "benchmark_score": 24, "lock_in_until": "2027-03-31" },
+      { "member": "m2", "kind": "mf", "name": "HDFC Liquid Fund - Direct Growth", "category": "Debt: Liquid", "plan": "direct", "ter_pct": 0.2, "value": 200000, "weight_pct": 4.8, "xirr_pct": 6.9, "ret_1y_pct": 6.8 },
+      { "member": "m1", "kind": "stock", "name": "Reliance Industries Ltd", "sector": "Energy", "value": 240000, "weight_pct": 5.7, "unrealised_gain_pct": 18.0 },
+      { "member": "m2", "kind": "fd", "name": "Bank fixed deposit", "rate_pct": 7.1, "value": 325000, "weight_pct": 7.7, "matures": "2027-06-15" },
+      { "member": "m1", "kind": "ppf", "name": "PPF", "value": 385000, "weight_pct": 9.1, "rate_pct": 7.1 }
+    ],
+    "overlap": [{ "a": "Mirae Asset Large Cap Fund", "b": "Axis Bluechip Fund", "common_weight_pct": 61 }],
+    "look_through_top_stocks_pct": [["HDFC Bank", 6.2], ["Reliance Industries", 8.9], ["ICICI Bank", 4.8], ["Infosys", 3.1]],
+    "sip_monthly": 45000,
+    "goal": { "kind": "FIRE", "target_age": 50, "fire_number": 42000000 }
+  },
+  "B": {
+    "label": "Family of 4 incl. retired parents, 4 members",
+    "as_of": "2026-11-30",
+    "currency": "INR",
+    "members": [{ "id": "m1", "age_band": "40-44" }, { "id": "m2", "age_band": "40-44" }, { "id": "m3", "age_band": "65-69" }, { "id": "m4", "age_band": "65-69" }],
+    "totals": { "value": 18640000, "invested": 13900000, "xirr_pct": 11.4 },
+    "allocation_pct": { "equity": 61.2, "debt": 14.6, "cash_like": 2.1, "gold": 6.3, "fixed_deposits": 15.8 },
+    "per_member_allocation_pct": {
+      "m1": { "equity": 82, "debt": 12, "gold": 6, "fixed_deposits": 0 },
+      "m2": { "equity": 74, "debt": 20, "gold": 6, "fixed_deposits": 0 },
+      "m3": { "equity": 71, "debt": 4, "gold": 5, "fixed_deposits": 20 },
+      "m4": { "equity": 18, "debt": 10, "gold": 9, "fixed_deposits": 63 }
+    },
+    "holdings": [
+      { "member": "m1", "kind": "mf", "name": "UTI Nifty 50 Index Fund - Direct Growth", "category": "Index: Nifty 50", "plan": "direct", "ter_pct": 0.18, "value": 1820000, "weight_pct": 9.8, "xirr_pct": 13.0, "ret_3y_pct": 13.6, "benchmark_score": 72 },
+      { "member": "m1", "kind": "mf", "name": "HDFC Index Fund Nifty 50 Plan - Direct Growth", "category": "Index: Nifty 50", "plan": "direct", "ter_pct": 0.2, "value": 960000, "weight_pct": 5.2, "xirr_pct": 12.8, "ret_3y_pct": 13.5, "benchmark_score": 71 },
+      { "member": "m2", "kind": "mf", "name": "ICICI Prudential Nifty 50 Index Fund - Direct Growth", "category": "Index: Nifty 50", "plan": "direct", "ter_pct": 0.17, "value": 740000, "weight_pct": 4.0, "xirr_pct": 13.1, "ret_3y_pct": 13.6, "benchmark_score": 72 },
+      { "member": "m1", "kind": "mf", "name": "Parag Parikh Flexi Cap Fund - Direct Growth", "category": "Equity: Flexi Cap", "plan": "direct", "ter_pct": 0.63, "value": 1650000, "weight_pct": 8.9, "xirr_pct": 18.1, "ret_3y_pct": 19.8, "benchmark_score": 80 },
+      { "member": "m2", "kind": "mf", "name": "Motilal Oswal Midcap Fund - Direct Growth", "category": "Equity: Mid Cap", "plan": "direct", "ter_pct": 0.58, "value": 890000, "weight_pct": 4.8, "xirr_pct": 24.2, "ret_3y_pct": 28.0, "benchmark_score": 83 },
+      { "member": "m3", "kind": "mf", "name": "Nippon India Small Cap Fund - Regular Growth", "category": "Equity: Small Cap", "plan": "regular", "ter_pct": 1.42, "value": 1510000, "weight_pct": 8.1, "xirr_pct": 22.4, "ret_1y_pct": -6.5, "ret_3y_pct": 23.9, "benchmark_score": 70 },
+      { "member": "m3", "kind": "mf", "name": "SBI Contra Fund - Regular Growth", "category": "Equity: Contra", "plan": "regular", "ter_pct": 1.51, "value": 1180000, "weight_pct": 6.3, "xirr_pct": 19.0, "ret_3y_pct": 21.2, "benchmark_score": 68 },
+      { "member": "m3", "kind": "mf", "name": "Franklin India Flexi Cap Fund - Regular Growth", "category": "Equity: Flexi Cap", "plan": "regular", "ter_pct": 1.71, "value": 640000, "weight_pct": 3.4, "xirr_pct": 10.2, "ret_3y_pct": 14.1, "benchmark_score": 38 },
+      { "member": "m2", "kind": "mf", "name": "Kotak Equity Hybrid Fund - Direct Growth", "category": "Hybrid: Aggressive", "plan": "direct", "ter_pct": 0.45, "value": 420000, "weight_pct": 2.3, "xirr_pct": 14.0, "ret_3y_pct": 15.2, "benchmark_score": 61 },
+      { "member": "m2", "kind": "mf", "name": "ICICI Prudential Corporate Bond Fund - Direct Growth", "category": "Debt: Corporate Bond", "plan": "direct", "ter_pct": 0.35, "value": 690000, "weight_pct": 3.7, "xirr_pct": 7.6, "ret_3y_pct": 7.4 },
+      { "member": "m4", "kind": "mf", "name": "Aditya Birla Sun Life Medium Term Plan - Regular Growth", "category": "Debt: Medium Duration", "plan": "regular", "ter_pct": 1.57, "value": 310000, "weight_pct": 1.7, "xirr_pct": 6.1, "ret_3y_pct": 8.9 },
+      { "member": "m1", "kind": "mf", "name": "Quant Active Fund - Regular Growth", "category": "Equity: Multi Cap", "plan": "regular", "ter_pct": 1.6, "value": 48000, "weight_pct": 0.3, "xirr_pct": 4.1, "ret_1y_pct": -9.8, "benchmark_score": 22 },
+      { "member": "m2", "kind": "mf", "name": "Tata Digital India Fund - Direct Growth", "category": "Equity: Sectoral (IT)", "plan": "direct", "ter_pct": 0.37, "value": 36000, "weight_pct": 0.2, "xirr_pct": 9.0, "ret_1y_pct": -1.4 },
+      { "member": "m1", "kind": "stock", "name": "HDFC Bank Ltd", "sector": "Financials", "value": 520000, "weight_pct": 2.8, "unrealised_gain_pct": 12.0 },
+      { "member": "m1", "kind": "stock", "name": "Infosys Ltd", "sector": "IT", "value": 410000, "weight_pct": 2.2, "unrealised_gain_pct": 31.0 },
+      { "member": "m3", "kind": "stock", "name": "ITC Ltd", "sector": "FMCG", "value": 380000, "weight_pct": 2.0, "unrealised_gain_pct": 64.0 },
+      { "member": "m3", "kind": "stock", "name": "Yes Bank Ltd", "sector": "Financials", "value": 41000, "weight_pct": 0.2, "unrealised_gain_pct": -71.0 },
+      { "member": "m1", "kind": "etf", "name": "Nippon India ETF Gold BeES", "category": "Gold ETF", "value": 450000, "weight_pct": 2.4 },
+      { "member": "m3", "kind": "sgb", "name": "Sovereign Gold Bond 2019-20 Series IV", "value": 380000, "weight_pct": 2.0, "matures": "2027-07-16" },
+      { "member": "m4", "kind": "gold_physical", "name": "Physical gold (jewellery, 24k equiv.)", "value": 350000, "weight_pct": 1.9 },
+      { "member": "m4", "kind": "fd", "name": "Bank fixed deposits (3)", "rate_pct": 7.25, "value": 1980000, "weight_pct": 10.6, "senior_citizen": true },
+      { "member": "m3", "kind": "fd", "name": "Bank fixed deposit", "rate_pct": 7.4, "value": 970000, "weight_pct": 5.2, "senior_citizen": true },
+      { "member": "m1", "kind": "epf", "name": "EPF", "value": 1460000, "weight_pct": 7.8, "rate_pct": 8.25 },
+      { "member": "m2", "kind": "ppf", "name": "PPF", "value": 820000, "weight_pct": 4.4, "rate_pct": 7.1, "matures": "2029-03-31" }
+    ],
+    "overlap": [
+      { "a": "UTI Nifty 50 Index Fund", "b": "HDFC Index Fund Nifty 50 Plan", "common_weight_pct": 99 },
+      { "a": "UTI Nifty 50 Index Fund", "b": "ICICI Prudential Nifty 50 Index Fund", "common_weight_pct": 99 },
+      { "a": "Parag Parikh Flexi Cap Fund", "b": "Franklin India Flexi Cap Fund", "common_weight_pct": 27 }
+    ],
+    "look_through_top_stocks_pct": [["HDFC Bank", 7.4], ["ICICI Bank", 5.1], ["Reliance Industries", 4.6], ["Infosys", 4.4], ["ITC", 3.6]],
+    "sip_monthly": 110000,
+    "goal": { "kind": "FIRE", "target_age": 55, "fire_number": 95000000 }
+  }
+}

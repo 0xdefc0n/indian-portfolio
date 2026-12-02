@@ -66,7 +66,7 @@ be verified during implementation are marked ⚠️ VERIFY, with what to check a
 | D23 | Benchmark score 🔒 (owner, 2026-11-27) | **0–100 score per fund and stock against its category's index**: half Morningstar-style risk-adjusted excess (MRAR γ = 2, 3/5/10 years), half the share of rolling 3- and 5-year periods it beat the index; 3 years of history needed; with a plain-language line (§21.4, M28; method chosen from research, owner 2026-11-27). | Owner request. A single number is easy to scan; the line explains it. |
 | D24 | Gold and silver 🔒 (owner, 2026-11-27) | **Physical gold/silver (grams, purity) and Sovereign Gold Bonds**, entered by hand and valued at a daily per-gram rate. Not digital gold. Gold ETFs and funds already come in through statements (§21.5, M29). | Owner choice. |
 | D25 | Corporate actions 🔒 (owner, 2026-11-27) | **Hybrid:** splits and bonuses after the statement date are applied automatically; mergers, demergers and MF scheme mergers ask for a newer statement (§21.6, M21). | Splits and bonuses are mechanical and common. Mergers have many edge cases, and a new statement has the right answer. |
-| D26 | AI portfolio analysis 🔒 (owner, 2026-11-27) | **The model is decided after the cost study (M31).** It ships after launch (M32), with identities never sent to the model (§21.8). | Owner: decide from the cost per user. |
+| D26 | AI portfolio analysis 🔒 (owner, 2026-11-27; revised 2026-12-03) | **Dropped for now** (owner, 2026-12-03, after the M31 cost study). M32 is on hold. If it comes back: identities never sent to the model, and the model is picked from M31's measurements (§21.8). | Owner chose "none" over the recommended DeepSeek V4.1 Flash on Workers AI. |
 | D27 | Admin panel 🔒 (owner, 2026-11-27) | **Email allowlist only** (`ADMIN_EMAILS`). Health, aggregate usage, support actions with counts only, limits and feature flags. **No financial data, ever.** Built last, after launch (§21.9, M33). | Owner choice. |
 | D28 | Manual assets 🔒 (owner, 2026-11-27) | **FD, PPF and EPF entered by hand with the fewest fields the maths needs** (no bank name, label or PAN), owned by the household with an existing member picked. Only the inputs are stored, sealed; the value is computed live by one shared calculator. A separate `GET /api/assets`; two XIRRs: Funds & stocks (default) and Overall (§21.12, M19). | Owner: easy to manage, no breaking change to members, and it never feels like we're collecting private data. |
 | D29 | Broker files as a source 🔒 (owner, 2026-11-28) | **A broker holdings statement or tradebook can be anyone's first upload**, and the app shows whatever can be worked out from it. Shares with an average buy price but no buy dates show invested, value and returns; their XIRR shows "—" (needs buy dates) and they're left out of portfolio XIRR. A first broker file creates the member from the file's name once the user confirms it (an exception to D19, since these files have no PAN); a later statement with the same name asks "Is this the same person?". **CDSL quantities win** when there is a CDSL statement; broker files then add buy prices only (§21.13, M34). | Owner: be open to any file a user has, show what the data allows, and never double count. |
@@ -2421,37 +2421,35 @@ a commit/PR.
 
 ---
 
-## 18. Cost estimate (rough, Workers Paid)
+## 18. Cost estimate (Workers Paid) ✅ measured in M31
 
-Assumptions (from §3.3 and §3.6): 2 uploads per user per month; ~50% of households active in a 7-day window, so they
-get a nightly rebuild; parse ~1.5 vCPU-s on average; build ~0.5 vCPU-s.
+✅ **M31 (2026-12-03) replaced the first estimate** with a model built from staging usage (Cloudflare GraphQL analytics:
+quiet days for the fixed load, the M16 load-test windows for the cost of each upload, rebuild and poll) and the
+vendors' published prices. Detail, sources and assumptions: `docs/research/COST_AND_PRICING.md`; the model is
+`docs/research/cost-model.py`. "Family" = an active household (2 uploads, 15 nightly rebuilds, ~250 API calls and one
+sign-in email a month).
 
-| Item | ~1k MAU | ~10k MAU |
-|---|---|---|
-| Workers Paid base | $5 | $5 |
-| Worker requests and CPU | included | included (~3M requests, ~25M CPU-ms) |
-| D1 ×2 / Queues ×4 / Cron / Durable Objects | included | included |
-| R2 (~40 KB compressed per household, D18; `tmp/` held only briefly) | free tier | free tier (~0.4 GB) |
-| Container CPU (billed only while working) | included (~150 of 375 vCPU-min) | ~$1.50 (~1,500 vCPU-min, mostly nightly builds) |
-| `EngineFast` awake time (`standard-2`, $0.057/h) | ~$2 | ~$20–25 (slot 0 awake ~12 h a day, plus burst slots) |
-| `EngineBatch` awake time (`basic`, $0.010/h) | < $1 | ~$1–2 |
-| NAV store (market D1, ~100–150 MB/year) | included | included |
-| Cloudflare Email Service | included (3,000/month) | ~$1–3 (~5–10k emails, mostly magic links; Google sends none) |
-| Better Auth, Turnstile, mfapi, AMC sites | $0 | $0 |
-| BharatStock | free plan | free plan (the scraper takes most of the load) |
-| **Total** | **≈ $7–10 / month** | **≈ $32–38 / month** |
+| Item (per month) | 1k families | 10k families | 100k families |
+|---|---|---|---|
+| Workers Paid base | $5 | $5 | $5 |
+| Worker requests, CPU, Logs | included | included | ~$32 (Logs $22) |
+| D1, Queues, Durable Objects | included | included | ~$4 |
+| R2 | included | included | ~$18 (mostly `snapshot.bin` writes on nightly rebuilds) |
+| Email Service | included | ~$2.5 | ~$34 |
+| Containers (uploads + builds, nightly rebuild) | ~$2.2 | ~$19 | ~$65 |
+| Domain (placeholder until the owner gives the renewal price) | ~$0.9 | ~$0.9 | ~$0.9 |
+| BharatStock (free plan), Turnstile, Google, public data | $0 | $0 | $0 |
+| **Total** | **≈ $8 / month** | **≈ $27 / month** | **≈ $159 / month** |
+| **Per family per year** | **≈ ₹9** | **≈ ₹3** | **≈ ₹1.8** |
 
-- **What drives the bill:** awake memory of `EngineFast`, not the amount of parsing (§3.6). The biggest lever: if the
-  Phase 0 measurements let `EngineFast` run on `basic` at an acceptable p95, the 10k-MAU container line drops from ~$25
-  to ~$5, for a total of ≈ $13–18.
-- **A 10,000-user burst costs ≈ $0.65–2 extra** (§3.5).
-- The container estimate is still the least certain. Measure it in the Phase 6 load test and the first month, with
-  Cloudflare's usage dashboard.
-- ✅ **M16 measured on staging** (§3.5): containers $0.09 for 2,000 uploads with their builds, $0.08 for a 5,000-household
-  nightly rebuild (~$2.4/month). The awake memory is most of it (CPU 0.1–0.3 vCPU-s per job on the synthetic
-  statement), as §3.6 expected.
-- **M31 replaces these estimates** with measured cost per user per year (1k / 10k / 100k users), after the M16 load
-  test, and adds the AI analysis cost (§21.8) and pricing options (`docs/research/COST_AND_PRICING.md`).
+- The first estimate was $7–10 (1k) and $32–38 (10k). The measured nightly rebuild ($0.08 per 5,000 households) and
+  modelling the engine's 60 s sleep, instead of "slot 0 awake 12 h a day", brought the 10k figure down.
+- **AI review (§21.8): dropped for now (owner, 2026-12-03).** Had it shipped with DeepSeek V4.1 Flash on Workers AI
+  (~$0.004 a review), it would add ₹1.6–4.9 a family a year at 4–12 reviews.
+- **A 10,000-user burst costs ≈ $1 extra** (§3.5).
+- Levers, none needed for launch: sample Workers Logs for successful calls; skip identical `snapshot.bin` writes;
+  `EngineFast` on `basic` saves only ~$10–30/month at 10k–100k.
+- Re-run the model with production figures after the first month (M17 follow-up).
 
 ---
 
@@ -3359,6 +3357,12 @@ and buybacks (shown as `other` today); dividends from the bank statement instead
   *disposable* address (only those). That's accepted, since those accounts are the ones we don't want anyway.
 
 ### 21.8 AI portfolio analysis (D26, M31, M32)
+- ✅ **M31 decision (owner, 2026-12-03): no AI review for now; M32 is on hold.** M31 measured Workers AI models on two
+  synthetic families (`docs/research/COST_AND_PRICING.md` §5, harness in `worker/scripts/ai-eval/`). The recommendation
+  was DeepSeek V4.1 Flash on Workers AI (~$0.004 a review, every planted issue found, no new processor), with GLM-5.3 as
+  the fallback (best answers, ~$0.03). GPT-OSS-120B, Llama 4 Scout and Mistral Small 3.1 made factual or 10× amount
+  errors. Claude was estimated from prices only (Haiku 5.5 ~$0.001–0.003, a new processor). If M32 comes back, re-check
+  the Workers AI model list first: models get retired.
 - **Model:** chosen in M31 from the measured cost per analysis: Workers AI (stays inside Cloudflare, no new
   processor), the Claude API (better quality, a new processor in the privacy notice), or none.
 - **Data minimisation:** holdings, weights, returns, categories and costs only. Never names, PANs, folios, emails or
