@@ -12,7 +12,7 @@ const READY_TIMEOUT_MS = 60_000
 const READY_POLL_MS = 250
 /** A container the runtime calls running must answer /health this fast, or it is replaced (M17). */
 const PROBE_TIMEOUT_MS = 5_000
-/** Each start step other than the readiness wait (outbound routes, inactivity timeout). */
+/** Setting the inactivity timeout (the outbound routes and the readiness wait share READY_TIMEOUT_MS). */
 const STEP_TIMEOUT_MS = 10_000
 const DESTROY_TIMEOUT_MS = 10_000
 
@@ -90,10 +90,14 @@ abstract class EngineContainer extends DurableObject<Env> {
     const t0 = Date.now()
     let phase = 'start'
     try {
+      // Outbound routes first, as in Cloudflare's own example ("Call it before or after starting the container";
+      // it "resolves when the intercept rule is installed"). Registered after start(), the call waited on the
+      // container being provisioned and sometimes hung for minutes in production (M17). It keeps the whole start
+      // budget as a safety net. Intercepts end with the container, so every start registers them again.
+      phase = 'route_outbound'
+      await withDeadline(this.routeOutbound(container), READY_TIMEOUT_MS, phase)
       phase = 'start'
       this.startContainer(container)
-      phase = 'route_outbound'
-      await withDeadline(this.routeOutbound(container), STEP_TIMEOUT_MS, phase)
       phase = 'inactivity_timeout'
       await withDeadline(container.setInactivityTimeout(INACTIVITY_MS), STEP_TIMEOUT_MS, phase)
       phase = 'ready'
