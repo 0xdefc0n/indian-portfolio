@@ -61,7 +61,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark', acceptDownloads: true })
   const page = await ctx.newPage()
   const errors: string[] = []
-  page.on('pageerror', (e: Error) => errors.push(e.name))
+  page.on('pageerror', (e: Error) => errors.push(`${new URL(page.url()).pathname}: ${e.name}: ${String(e.message).slice(0, 60)}`))
   page.on('console', (m: { type(): string; text(): string }) => {
     if (m.type() === 'error' && /Content Security Policy|Refused to/i.test(m.text())) errors.push('csp')
   })
@@ -75,21 +75,31 @@ try {
   await page.getByRole('button', { name: 'Add asset' }).first().waitFor({ timeout: 30_000 })
   check('consent accepted, the empty dashboard shows', true)
 
+  // The upload API's answers (status and error code only), to explain a failure.
+  const uploads: string[] = []
+  page.on('response', async (r: { url(): string; status(): number; json(): Promise<{ code?: string }> }) => {
+    if (!r.url().includes('/api/statements') && !r.url().includes('/api/jobs/')) return
+    const code = r.status() >= 400 ? ((await r.json().catch(() => ({}))) as { code?: string }).code : ''
+    uploads.push(`${new URL(r.url()).pathname.replace(/[0-9a-f-]{36}/, ':id')} ${r.status()}${code ? ` ${code}` : ''}`)
+  })
   await page.getByRole('button', { name: 'Add asset' }).first().click()
   await page.getByText('Mutual funds', { exact: true }).click()
   await page.locator('input[type="file"]').setInputFiles(pdfPath)
   const pw = page.locator('#u-password')
   if (await pw.count()) await pw.fill(pan)
   await page.getByRole('button', { name: 'Add statement' }).click()
-  // A first statement with no password asks for one (422 password_required): fill it and send again.
-  if (await page.locator('#u-password').isVisible().catch(() => false)) {
-    if (!(await page.locator('#u-password').inputValue())) {
-      await page.locator('#u-password').fill(pan)
-      await page.getByRole('button', { name: 'Add statement' }).click()
-    }
+  // A new household's first statement with no password is refused with password_required (the app then shows the
+  // password field): type the PAN, as a user would, and send again.
+  const asked = await page.locator('#u-password').waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false)
+  if (asked && !(await page.locator('#u-password').inputValue())) {
+    check('first upload asks for the password', true)
+    await page.locator('#u-password').fill(pan)
+    await page.getByRole('button', { name: 'Add statement' }).click()
   }
   const added = await page.getByText(/Added to|New member added/).first().waitFor({ timeout: 120_000 }).then(() => true, () => false)
-  check('statement upload: added to a member', added)
+  if (!check('statement upload: added to a member', added, uploads.join(', '))) {
+    await page.screenshot({ path: join(process.env.E2E_SHOTS ?? dir, 'upload-failed.png') })
+  }
   await page.keyboard.press('Escape')
 
   await page.goto(`${base}/`)

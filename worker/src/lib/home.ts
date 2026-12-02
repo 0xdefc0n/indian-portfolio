@@ -21,5 +21,14 @@ export async function serveHome(req: Request, env: Env): Promise<Response> {
   return out
 }
 
+/**
+ * The service worker precaches the app shell as /index.html and answers every app navigation with it. Static assets
+ * redirect /index.html to "/", which is the landing page for anyone without a session, and the service worker
+ * installs before sign-in: so it stored the landing page as the shell, and /settings, /members… hydrated landing
+ * markup (React #418, found by the M16 E2E check). /index.html is always the app shell.
+ */
+export const SHELL_PATH = '/index.html'
+export const serveShell = (req: Request, env: Env) => env.ASSETS.fetch(new Request(new URL('/', req.url), req))
+
 /** /landing itself is never a page of its own: one URL for the landing page. */
 export const landingRedirect = (req: Request) => Response.redirect(new URL('/', req.url).href, 301)

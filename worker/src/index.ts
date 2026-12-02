@@ -7,7 +7,7 @@ import { CLEANUP_CRON, cleanup } from './lib/cleanup'
 import { consentFromDb, NOTICE_VERSION } from './lib/consent'
 import { LINKED_NOTICE_SQL, NEW_DEVICE_MS, parseLinkedNotice } from './lib/devices'
 import { handleEmailBatch, type EmailJob } from './lib/email'
-import { LANDING_PATH, landingRedirect, serveHome } from './lib/home'
+import { LANDING_PATH, landingRedirect, serveHome, serveShell, SHELL_PATH } from './lib/home'
 import { withEngine } from './lib/engine-client'
 import { ApiError } from './lib/errors'
 import { handleParseBatch, type ParseMessage, TMP_SWEEP_CRON, tmpSweep } from './lib/jobs'
@@ -19,7 +19,7 @@ import { AMC_CRON, requestAmc } from './market/amc-scrape'
 import { requestStocks, STOCKS_CRON } from './market/stocks'
 import { ipRateLimit } from './middleware/rate-limit'
 import { requireSession } from './middleware/session'
-import { withApiHeaders } from './lib/security-headers'
+import { withApiHeaders, withPageNonce } from './lib/security-headers'
 import { accountRoutes } from './routes/account'
 import { assetRoutes } from './routes/assets'
 import { authRoutes } from './routes/auth'
@@ -148,9 +148,12 @@ class EngineUnavailable extends Error {
 export default {
   async fetch(req, env, ctx) {
     const { pathname } = new URL(req.url)
-    // Pages get their security headers from web/dist/_headers, also through env.ASSETS (M16).
-    if (pathname === '/') return serveHome(req, env) // signed in → the app, otherwise the landing page (plan §21.2)
+    // Pages get their security headers from web/dist/_headers, also through env.ASSETS (M16), plus a fresh CSP nonce
+    // for Cloudflare's injected Bot Fight Mode script. Files (assets, images, fonts) never reach the Worker.
+    if (pathname === '/') return withPageNonce(await serveHome(req, env)) // signed in → the app, else the landing page
     if (pathname === LANDING_PATH) return landingRedirect(req)
+    if (pathname === SHELL_PATH) return withPageNonce(await serveShell(req, env)) // the service worker's app shell
+    if (!pathname.startsWith('/api/') && pathname !== '/api') return withPageNonce(await env.ASSETS.fetch(req))
     return withApiHeaders(await app.fetch(req, env, ctx))
   },
 

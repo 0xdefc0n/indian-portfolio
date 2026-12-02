@@ -16,6 +16,8 @@
     <!-- "default", not black-translucent: that one paints white status-bar text, unreadable in the light theme. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>PocketFolio</title>
+    <!-- The app shell. The service worker precaches it as /index.html, which the Worker always answers with this file
+         (M16: it used to get the landing page). Editing this comment changes the precache revision. -->
   </head>
   <body>
     <div id="root"></div>

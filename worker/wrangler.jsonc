@@ -13,7 +13,13 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // "/" picks the app or the landing page by the session cookie (src/lib/home.ts, plan §21.2).
-    "run_worker_first": ["/api/*", "/", "/landing"]
+    // Every page goes through the Worker (a CSP nonce for Cloudflare's Bot Fight Mode script, M16); built files don't.
+    "run_worker_first": [
+      "/*",
+      "!/assets/*", "!/blog-img/*", "!/brand/*", "!/icons/*", "!/og/*", "!/screens/*",
+      "!/favicon.ico", "!/favicon.svg", "!/manifest.webmanifest", "!/robots.txt", "!/sitemap.xml", "!/llms.txt",
+      "!/sw.js", "!/workbox-*", "!/blog/feed.xml"
+    ]
   },
   "limits": { "cpu_ms": 30000 },
 
