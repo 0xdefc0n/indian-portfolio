@@ -25,6 +25,11 @@ export const DRAIN_SAMPLES = 50
 export const DRAIN_FRESH_MS = 2 * 60_000
 /** A queued job only learns a slot is free when its message comes back (lib/jobs.ts waitDelay: 5 s at least). */
 export const REASK_S = 5
+/**
+ * Queued jobs per second before any have been measured: the start of a burst. M16 staging, pf-parse with batches of
+ * 10 in parallel: 366 queued jobs drained at ~6.6/s. The measured rate replaces it as soon as there is one.
+ */
+export const DEFAULT_DRAIN_PER_S = 6
 
 export interface Lease {
   id: string
@@ -248,11 +253,10 @@ export class PoolCore {
     const rounds = Math.floor(ahead / cap) + 1
     const fromSlots = (rounds * st.avgMs) / 1000
     const d = st.drained ?? []
-    let fromDrain = 0
-    if (d.length >= 5 && now - d.at(-1)! < DRAIN_FRESH_MS) {
-      const perSecond = (d.length - 1) / Math.max(1, (d.at(-1)! - d[0]!) / 1000)
-      fromDrain = (ahead + 1) / perSecond + REASK_S
-    }
+    // Only the parse queue (fast) is drained by waiting jobs; rebuilds' ETA isn't shown to anyone.
+    let perSecond = cls === 'fast' ? DEFAULT_DRAIN_PER_S : 0
+    if (d.length >= 5 && now - d.at(-1)! < DRAIN_FRESH_MS) perSecond = (d.length - 1) / Math.max(1, (d.at(-1)! - d[0]!) / 1000)
+    const fromDrain = perSecond > 0 ? (ahead + 1) / perSecond + REASK_S : 0
     return Math.max(1, Math.ceil(Math.max(fromSlots, fromDrain)))
   }
 
