@@ -102,5 +102,10 @@ Built as `web/src/pages/landing.tsx`, with its words in `web/src/lib/landing.ts`
 - **The hero text rises without fading** (the demo card still fades in), so the headline counts as the page's
   largest paint.
 - **From the blog** uses the blog's own post cards (with covers).
+- **Motion, revised with the owner (2026-12-02):** the scroll-scrubbed reveal (§4) lingered half-blurred and blurred an
+  opened FAQ row. Now each block fades, rises and sharpens once, in about 0.7 s, when it scrolls into view, one after
+  another; the demo chart draws and its bars grow on load; the data icons pop in. Phone swipe cards shrink slightly
+  away from the middle instead of dimming (dimmed text failed contrast).
+- **The FAQ opens one answer at a time** (owner, 2026-12-02).
 - **The sliders** are drawn with the tokens (gold fill on a faint track); the browser's own track turned near-black in
   light mode.

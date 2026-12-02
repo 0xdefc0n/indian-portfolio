@@ -248,25 +248,27 @@
 @keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes pop { from { transform: scale(0); } }
 
-/* Landing page motion (M25b; docs/design/M25_LANDING_SPEC.md §4). CSS scroll-driven, no script: headings, cards and
-   rows fade in, rise and come into focus as they enter the screen, siblings one after another; swipe cards settle
-   into focus in the middle; the phone timeline's line draws as you scroll. Browsers without view timelines, and
-   visitors who prefer reduced motion, simply see everything. */
-@keyframes reveal { from { opacity: 0; transform: translateY(32px) scale(.985); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes focus-card { 0% { opacity: .45; transform: scale(.92); } 35%, 65% { opacity: 1; transform: none; } 100% { opacity: .45; transform: scale(.92); } }
+/* Landing page motion (M25b; revised with the owner, 2026-12-02). Each block fades, rises and comes into focus once,
+   in about 0.7 s, when it scrolls into view: lib/reveal.ts marks the blocks below the fold .reveal-pending, then
+   .revealed as each one arrives, and blocks arriving together follow one another (--reveal-delay). It's timed, not
+   tied to the scroll position, so nothing stays half blurred, and an opened FAQ row is never blurred. Without script,
+   or with reduced motion, everything is simply shown. On phones the swipe cards settle into focus in the middle and
+   the timeline's line draws as you scroll (scroll-driven, where supported). */
+.reveal-pending { opacity: 0; translate: 0 24px; filter: blur(4px); }
+.revealed { transition: opacity .7s cubic-bezier(.2,.7,.2,1), translate .7s cubic-bezier(.2,.7,.2,1), filter .45s ease; transition-delay: var(--reveal-delay, 0ms); }
+/* Icons inside a block pop in just after it. */
+.reveal-pending .reveal-pop { opacity: 0; scale: .6; }
+.revealed .reveal-pop { transition: opacity .4s ease, scale .6s cubic-bezier(.3,1.5,.5,1); transition-delay: calc(var(--reveal-delay, 0ms) + 200ms); }
+/* The demo card: the value line draws left to right (again when you pick a person), the bars grow on load. */
+.spark-draw { animation: draw-in 1.4s cubic-bezier(.3,.7,.2,1) .2s backwards; }
+.bar-grow { transform-origin: left; animation: grow-x 1s cubic-bezier(.2,.7,.2,1) .45s backwards; }
+/* Swipe cards away from the middle shrink a little; they aren't dimmed, so their text keeps its contrast. */
+@keyframes focus-card { 0% { transform: scale(.92); } 35%, 65% { transform: none; } 100% { transform: scale(.92); } }
 @keyframes draw-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 26%; }
-    .reveal:nth-child(2) { animation-range: entry 8% cover 32%; }
-    .reveal:nth-child(3) { animation-range: entry 16% cover 38%; }
-    .reveal:nth-child(4) { animation-range: entry 22% cover 42%; }
-    .reveal:nth-child(5) { animation-range: entry 28% cover 46%; }
-    .reveal:nth-child(6) { animation-range: entry 32% cover 50%; }
-    @media (max-width: 47.99rem) {
-      .rail-card { animation: focus-card linear both; animation-timeline: view(inline); }
-      .draw-line { transform-origin: top; animation: draw-down linear both; animation-timeline: view(); animation-range: entry 10% cover 60%; }
-    }
+  @media (prefers-reduced-motion: no-preference) and (max-width: 47.99rem) {
+    .rail-card { animation: focus-card linear both; animation-timeline: view(inline); }
+    .draw-line { transform-origin: top; animation: draw-down linear both; animation-timeline: view(); animation-range: entry 10% cover 60%; }
   }
 }
 

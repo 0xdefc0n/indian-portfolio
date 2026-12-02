@@ -3,7 +3,7 @@
 // (no boxes, swipe rows, a timeline, a switch instead of the table). Prerendered; the demo card and the FIRE teaser
 // hydrate and run in the browser only. The words and demo figures are in lib/landing.ts; all of them are made up.
 import { ArrowRightIcon, CheckIcon, FileXIcon, KeyRoundIcon, LockIcon, MailXIcon, MinusIcon, PlusIcon, ScaleIcon, Trash2Icon } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Link } from "wouter"
 
 import { PostCard } from "@/components/blog-cards"
@@ -15,6 +15,7 @@ import {
   COMPARE, COMPARE_COLUMNS, DEMO_CLASSES, DEMO_FAMILY, demoCouple, type FactIcon, FACTS, HEADLINE, HERO_NOTE, HERO_SUB, HERO_SUB_PHONE,
   LANDING_FAQ, QUICK_ASSUMPTIONS, QUICK_RANGES, QUICK_START, quickFire, type QuickInputs, SECURITY, sparkline, STEPS,
 } from "@/lib/landing"
+import { useReveal } from "@/lib/reveal"
 import { cn } from "@/lib/utils"
 
 const wrap = "mx-auto w-full max-w-[1240px] px-[22px] sm:px-7"
@@ -58,7 +59,7 @@ function DemoFamily() {
           <span className="font-mono">+{inr(m.today)} ({((m.today / m.total) * 100).toFixed(2)}%)</span> today
         </p>
       </div>
-      <svg viewBox="0 0 480 96" preserveAspectRatio="none" className="mt-2.5 block h-[88px] w-full max-md:-mx-[22px] max-md:w-[calc(100%+44px)] md:mt-[18px] md:h-24" role="img" aria-label="Value over the last year, rising">
+      <svg key={m.id} viewBox="0 0 480 96" preserveAspectRatio="none" className="spark-draw mt-2.5 block h-[88px] w-full max-md:-mx-[22px] max-md:w-[calc(100%+44px)] md:mt-[18px] md:h-24" role="img" aria-label="Value over the last year, rising">
         <path d={spark.area} fill="var(--gold)" fillOpacity={0.1} />
         <path d={spark.line} fill="none" stroke="var(--gold)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </svg>
@@ -73,7 +74,7 @@ function DemoFamily() {
               </p>
               <p className="mt-1 mb-2 font-mono text-[17px] font-medium md:mt-1.5 md:mb-2.5 md:text-lg">{v ? inrShort(v) : "—"}</p>
               <div className="h-1 rounded-full bg-muted md:h-1.5">
-                <div className="h-full rounded-full transition-[width] duration-900 ease-[cubic-bezier(.2,.7,.2,1)]" style={{ width: `${Math.max(2, Math.round((v / sum) * 100))}%`, background: c.color }} />
+                <div className="bar-grow h-full rounded-full transition-[width] duration-900 ease-[cubic-bezier(.2,.7,.2,1)]" style={{ width: `${Math.max(2, Math.round((v / sum) * 100))}%`, background: c.color }} />
               </div>
             </li>
           )
@@ -267,7 +268,7 @@ function Compare() {
           </thead>
           <tbody>
             {COMPARE.map((r) => (
-              <tr key={r.need} className="border-t border-border">
+              <tr key={r.need} className="reveal border-t border-border">
                 <th scope="row" className="py-[18px] text-left font-normal">{r.need}</th>
                 {r.cells.map(([yes, text], i) => (
                   <td key={i} className="px-3 py-[18px] text-muted-foreground">
@@ -437,7 +438,7 @@ function DataFacts() {
           const Icon = FACT_ICON[f.icon]
           return (
             <li key={f.title} className={cn("glass reveal flex items-start gap-3.5 rounded-[24px] px-6 py-[22px] md:gap-4", boxOnDesktop, "max-md:px-0 max-md:py-3.5")}>
-              <span className="flex shrink-0 items-center justify-center text-primary md:size-10 md:rounded-xl md:bg-[color-mix(in_srgb,var(--primary)_14%,transparent)]">
+              <span className="reveal-pop flex shrink-0 items-center justify-center text-primary md:size-10 md:rounded-xl md:bg-[color-mix(in_srgb,var(--primary)_14%,transparent)]">
                 <Icon aria-hidden className="size-[22px] md:size-5" strokeWidth={1.8} />
               </span>
               <div>
@@ -483,7 +484,8 @@ function Questions() {
       <h2 id="faq" className={cn(h2, "reveal")}>Questions</h2>
       <div className="mt-2.5 md:mt-6">
         {LANDING_FAQ.map((f, i) => (
-          <details key={f.q} open={i === 0} className="group reveal border-b border-border">
+          // One open at a time: opening a question closes the one before (the shared `name`; no script).
+          <details key={f.q} name="landing-faq" open={i === 0} className="group reveal border-b border-border">
             <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3.5 py-3.5 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring md:min-h-[60px] md:gap-4 md:px-1 md:py-4 [&::-webkit-details-marker]:hidden">
               <h3 className="text-base leading-snug font-medium md:text-[17px]">{f.q}</h3>
               <PlusIcon aria-hidden className="size-[18px] shrink-0 transition-transform duration-500 group-open:rotate-45" strokeWidth={2} />
@@ -513,9 +515,11 @@ function Closing() {
 }
 
 export function LandingPage() {
+  const main = useRef<HTMLElement>(null)
+  useReveal(main)
   return (
     <PublicShell stickyOnPhone phoneNav={false}>
-      <main className="overflow-x-clip pb-14 md:pb-24">
+      <main ref={main} className="overflow-x-clip pb-14 md:pb-24">
         <Hero />
         <SecurityStrip />
         <HowItWorks />

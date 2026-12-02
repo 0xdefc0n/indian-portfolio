@@ -2593,9 +2593,14 @@ encryption, and demo data only in every screenshot, image and post.
   - Copy changes from the board: NSDL is no longer named as a statement source (statements issued by NSDL aren't read
     yet, §20; a CDSL statement covers NSDL accounts); FAQ 2 gives the CDSL rule (PAN in capitals) and the CAMS/KFintech
     rule (the password set on the form); 10 FAQs.
-  - Motion is CSS only (`index.css`): scroll reveal with `animation-timeline: view()`, the shield played once, swipe
-    cards that settle into focus on phones. Off with reduced motion. The hero text rises without fading, so it counts
-    as the largest paint.
+  - Motion (owner, 2026-12-02, after seeing it: the scroll-scrubbed blur lingered and blurred an opened FAQ row):
+    each block below the fold fades, rises and sharpens once, in about 0.7 s, as it scrolls into view, and blocks
+    arriving together follow one another (`lib/reveal.ts`, one IntersectionObserver; CSS in `index.css`). Blocks
+    already on screen at load are never hidden. The demo card's line draws and its bars grow on load; the data icons
+    pop in. The shield plays once; on phones the swipe cards shrink slightly away from the middle (not dimmed, for
+    contrast) and the timeline draws as you scroll. Everything is shown as is with reduced motion or without script.
+    The hero text rises without fading, so it counts as the largest paint.
+  - The FAQ opens one answer at a time (owner, 2026-12-02): `<details name="landing-faq">`, no script.
 - **"/" is two documents.** The prerender writes `dist/landing.html` with `<div id="root" data-page="/">`. In the
   browser, `/` renders the landing page only on that document and only if the app hasn't seen a session
   (`root.tsx` `Home`); anywhere else `/` is the app. Links to `/` from public pages are full page loads, so the Worker
