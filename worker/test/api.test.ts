@@ -17,7 +17,8 @@ describe('/api', () => {
     for (let i = 0; i < 3; i++) expect((await pool.acquire({ cls: 'fast' })).ok).toBe(true)
     const res = await api('/api/health')
     expect(res.status).toBe(503)
-    expect(res.headers.get('Retry-After')).toBe('2')
-    expect(await res.json()).toEqual({ ok: false, code: 'busy', eta_s: 2 })
+    // The upload ETA: at least the default queue drain plus a re-ask (M16), (0 + 1) / 6 + 5 → 6 s
+    expect(res.headers.get('Retry-After')).toBe('6')
+    expect(await res.json()).toEqual({ ok: false, code: 'busy', eta_s: 6 })
   })
 })

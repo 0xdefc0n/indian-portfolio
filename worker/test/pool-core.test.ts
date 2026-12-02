@@ -122,25 +122,28 @@ describe('lease expiry', () => {
 })
 
 describe('busy, queue position and ETA', () => {
-  it('reports the default job time as ETA before any job has run', () => {
+  it('before any job has run: the default job time, or for uploads the default queue drain plus a re-ask', () => {
     const p = pool({ fast: 1, batch: 1 })
     leased(p.acquire({ cls: 'fast' }, T0))
+    leased(p.acquire({ cls: 'batch' }, T0))
     const b = busy(p.acquire({ cls: 'fast' }, T0))
-    expect(b).toMatchObject({ code: 'busy', queued_ahead: 0, eta_s: 2 })
+    // slots: one 2 s round; drain: (0 + 1) / 6 per s + 5 s re-ask = 5.2 → 6 (M16: queued uploads wait for re-asks)
+    expect(b).toMatchObject({ code: 'busy', queued_ahead: 0, eta_s: 6 })
     expect(b.ticket).toBeUndefined()
+    expect(busy(p.acquire({ cls: 'batch' }, T0)).eta_s).toBe(5) // rebuilds: the slots only (5 s default)
   })
 
   it('waiters get increasing tickets and positions; the ETA grows by whole rounds', () => {
-    const p = pool({ fast: 2, batch: 1 })
-    leased(p.acquire({ cls: 'fast' }, T0))
-    leased(p.acquire({ cls: 'fast' }, T0))
-    const w = [0, 1, 2, 3].map(() => busy(p.acquire({ cls: 'fast', wait: true }, T0)))
+    const p = pool({ fast: 1, batch: 2 })
+    leased(p.acquire({ cls: 'batch' }, T0))
+    leased(p.acquire({ cls: 'batch' }, T0))
+    const w = [0, 1, 2, 3].map(() => busy(p.acquire({ cls: 'batch', wait: true }, T0)))
     expect(w.map((x) => x.ticket)).toEqual([1, 2, 3, 4])
     expect(w.map((x) => x.queued_ahead)).toEqual([0, 1, 2, 3])
-    // 2 slots, 2 s average: positions 0–1 wait one round, 2–3 two rounds
-    expect(w.map((x) => x.eta_s)).toEqual([2, 2, 4, 4])
+    // 2 slots, 5 s average: positions 0–1 wait one round, 2–3 two rounds
+    expect(w.map((x) => x.eta_s)).toEqual([5, 5, 10, 10])
     // a non-waiting caller sees everyone queued
-    expect(busy(p.acquire({ cls: 'fast' }, T0)).queued_ahead).toBe(4)
+    expect(busy(p.acquire({ cls: 'batch' }, T0)).queued_ahead).toBe(4)
   })
 
   it('a waiter keeps its place when it asks again, and leaves the queue when it gets a slot', () => {
@@ -209,8 +212,9 @@ describe('ETA from the measured queue drain (M16)', () => {
     expect(late.queued_ahead).toBe(30)
     // drain: 9 intervals over 2.25 s = 4 per second → (30 + 1) / 4 + 5 = 12.75 → 13 s (the slots alone said 2 s)
     expect(late.eta_s).toBe(13)
-    // Two minutes without a queued job getting a slot: the old rate no longer counts.
-    expect(m.positions('fast', [late.ticket!], now + 2 * 60_000 + 1)[0]!.eta_s).toBe(2)
+    // Two minutes without a queued job getting a slot: the old rate no longer counts, the default does:
+    // (30 + 1) / 6 + 5 = 10.2 → 11.
+    expect(m.positions('fast', [late.ticket!], now + 2 * 60_000 + 1)[0]!.eta_s).toBe(11)
   })
 })
 
@@ -229,16 +233,16 @@ describe('queued jobs keep their place (M8)', () => {
 
   it('positions() reports where tickets stand without renewing them', () => {
     const p = pool({ fast: 1, batch: 1 })
-    leased(p.acquire({ cls: 'fast' }, T0))
-    const a = busy(p.acquire({ cls: 'fast', wait: true }, T0))
-    const b = busy(p.acquire({ cls: 'fast', wait: true }, T0))
-    expect(p.positions('fast', [a.ticket!, b.ticket!], T0 + 1)).toEqual([
-      { ticket: a.ticket, queued_ahead: 0, eta_s: 2 },
-      { ticket: b.ticket, queued_ahead: 1, eta_s: 4 },
+    leased(p.acquire({ cls: 'batch' }, T0))
+    const a = busy(p.acquire({ cls: 'batch', wait: true }, T0))
+    const b = busy(p.acquire({ cls: 'batch', wait: true }, T0))
+    expect(p.positions('batch', [a.ticket!, b.ticket!], T0 + 1)).toEqual([
+      { ticket: a.ticket, queued_ahead: 0, eta_s: 5 },
+      { ticket: b.ticket, queued_ahead: 1, eta_s: 10 },
     ])
-    p.forget('fast', a.ticket!)
-    expect(p.positions('fast', [b.ticket!], T0 + 2)[0]!.queued_ahead).toBe(0)
-    expect(p.status('fast', T0 + WAITER_TTL_MS + 1).waiting).toBe(0) // positions() didn't renew b
+    p.forget('batch', a.ticket!)
+    expect(p.positions('batch', [b.ticket!], T0 + 2)[0]!.queued_ahead).toBe(0)
+    expect(p.status('batch', T0 + WAITER_TTL_MS + 1).waiting).toBe(0) // positions() didn't renew b
   })
 })
 
