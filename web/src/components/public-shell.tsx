@@ -15,6 +15,8 @@ const navLink =
   "inline-flex min-h-11 items-center rounded-xl px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:text-foreground"
 
 /**
+ * The wordmark goes to "/" on every page (owner, 2026-12-02): the dashboard when signed in, the landing page if not.
+ * home: false leaves it as plain text (no page uses that now).
  * footer: false for a screen that fits the viewport (the consent screen links the policies itself).
  * nav: false where the visitor is already signing in or signed in (the login and consent screens).
  * stickyOnPhone / phoneNav (the landing page, M25b): on phones a frosted header that stays on top, without the row of

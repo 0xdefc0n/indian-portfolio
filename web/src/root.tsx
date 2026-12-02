@@ -10,7 +10,7 @@ import { InstallSheet, OfflinePanel, ThemeColorSync, UpdatePrompt } from "@/comp
 import { Toaster } from "@/components/ui/sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { deviceLine, isOffline, type Me, SignedOut } from "@/lib/api"
+import { deviceLine, isOffline, type Me, onSignedOutHome, SignedOut } from "@/lib/api"
 import { forgetMe, loadMe, signedInThisLoad } from "@/lib/me"
 import { countLaunch, useReloadWhenOnline } from "@/lib/pwa"
 import { LoginPage, VerifyLinkPage } from "@/pages/login"
@@ -76,11 +76,18 @@ function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
 /**
  * "/" is two documents (plan §21.2): the Worker sends the prerendered landing page to visitors without a session and
  * the app shell to everyone else. The prerender marks the landing page's #root, so the browser renders the page the
- * Worker chose; the build-time render of "/" is the landing page.
+ * Worker chose; the build-time render of "/" is the landing page. If the app shell finds the session has ended (an
+ * expired cookie), "/" shows the landing page too, instead of going to /login.
  */
 function Home({ ssrPath }: { ssrPath?: string }) {
-  const landing = ssrPath !== undefined ? ssrPath === "/" : document.getElementById("root")?.dataset.page === "/" && !signedInThisLoad()
-  return landing ? <LandingPage /> : <SignedIn page={App} />
+  const landingDoc = ssrPath !== undefined ? ssrPath === "/" : document.getElementById("root")?.dataset.page === "/" && !signedInThisLoad()
+  const [signedOut, setSignedOut] = useState(false)
+  useEffect(() => {
+    if (landingDoc) return
+    onSignedOutHome(() => setSignedOut(true))
+    return () => onSignedOutHome(null)
+  }, [landingDoc])
+  return landingDoc || signedOut ? <LandingPage /> : <SignedIn page={App} />
 }
 
 function NotFound() {
