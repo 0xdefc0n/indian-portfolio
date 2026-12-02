@@ -2201,7 +2201,8 @@ integration accept. Switch only if a later wrangler requires `exports`.
 | `BHARATSTOCK_API_KEY` | stocks fallback (§10.3.1) |
 | ~~`R2_MARKET_READONLY_ACCESS_KEY_ID`, `…_SECRET`~~ | not used (M10): the engine reads `market/nav/*` through `MarketGateway` (§10.2) |
 
-Plain vars: `APP_URL`, `BHARATSTOCK_DAILY_LIMIT=50`, `TURNSTILE_SITE_KEY`. Email needs no secret: it uses the
+Plain vars: `APP_URL`, `BHARATSTOCK_DAILY_LIMIT` (the key allows 50 calls a day across both Workers: production 40,
+staging 10, M17), `TURNSTILE_SITE_KEY`. Email needs no secret: it uses the
 `send_email` binding (D5).
 
 **Remove from the cloud config:** `CASPARSER_API_KEY`, `RAPIDAPI_KEY` and `NUM_PERIODS`. They stay out of the cloud
@@ -2394,21 +2395,26 @@ a commit/PR.
   allow Google and Turnstile origins; `frame-ancestors 'none'`; HSTS), dependency audit, **the burst, nightly and polling
   load tests (§16)**, staging soak.
 - Launch checklist:
-  - Google in production
+  - Google in production: ⏳ M17: production client created (owner, 2026-12-03); brand verification and "In production"
+    after the first deploy, since Google checks the live privacy and terms pages
   - domain email authenticated (SPF/DKIM/DMARC), the **Email Service daily quota raised** (Limit Increase Request), and sending
-    limits confirmed under the burst load test
-  - legal review, including the PDF-handling text (§12)
-  - Cloudflare usage alerts (container GiB-hours, D1 rows read, R2 Class A)
-  - error alerts on DLQ messages, engine 5xx, D1 "overloaded", and any `queued` parse job older than 1 h (means the queue is stuck)
+    limits confirmed under the burst load test. ✅ M17: the request is filed (owner, 2026-12-03: 5,000 a day)
+  - legal review, including the PDF-handling text (§12): deferred about 6 months (owner, 2026-11-26)
+  - Cloudflare usage alerts (container GiB-hours, D1 rows read, R2 Class A): account-wide, set up in M16; M17 points
+    them to the production webhook (docs/OPERATIONS.md)
+  - error alerts on DLQ messages, engine 5xx, D1 "overloaded", and any `queued` parse job older than 1 h (means the queue is stuck).
+    ✅ M16; production has the Telegram secrets (M17), and each alert names its host
   - pool caps and queue `max_concurrency` set from the load-test results (✅ M16: 60 + 60, `pf-parse` batches of 10)
-  - from M16: the privacy notice names Cloudflare Web Analytics (cookieless page-view counts; on by the owner's choice,
+  - from M16 (⏳ owner, 2026-12-03: after the deploy, before marketing): the privacy notice names Cloudflare Web Analytics (cookieless page-view counts; on by the owner's choice,
     2026-12-02) and Bot Fight Mode's JavaScript Detections. Both are allowed by the CSP: the analytics domains, and a
     per-response nonce the Worker adds to every page, which Cloudflare copies onto its injected script
-  - from M16: tune the queue ETA (it now errs long: the median job finishes in about half the time shown); for example,
+  - from M16 (⏳ M17, owner 2026-12-03: launch without marketing, so before marketing; the ETA only shows in a burst): tune the queue ETA (it now errs long: the median job finishes in about half the time shown); for example,
     measure the drain from the queued jobs' own re-ask interval rather than a fixed 5 s
-  - from M16: re-measure status polling and rebuild bursts from India; add D1 read replicas (Sessions API) for
+  - from M16 (M17: from India the zone is served from Marseille, the path M16 measured, so ~400 polls/s stands; replicas
+    before marketing): re-measure status polling and rebuild bursts from India; add D1 read replicas (Sessions API) for
     `/api/portfolio/status` and `/api/jobs` if D1 still reports "overloaded" (§3.5)
-  - from M16: alerts and incoming email go to Telegram (docs/OPERATIONS.md). For production: set the four Telegram
+  - from M16 (M17: secrets set; the catch-all, webhook and alerts are the owner's dashboard steps after the deploy):
+    alerts and incoming email go to Telegram (docs/OPERATIONS.md). For production: set the four Telegram
     secrets on `pocketfolio`, point Email Routing's catch-all at `pocketfolio`, add the webhook destination and the
     usage alerts in Cloudflare Notifications, and name Telegram in the privacy notice as a processor of support email
 - **Accept:** everything in §16 is green, and the launch checklist is done.
