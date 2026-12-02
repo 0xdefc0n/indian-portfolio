@@ -3,7 +3,11 @@
 **Owner, 2026-12-02:** keep only posts that help someone start using PocketFolio, written in the easiest language,
 with plain titles built on the main point: one place for the whole family's mutual funds and shares.
 
-The five posts are in `web/content/blog/`, each with `draft: true`. A post goes live only after the owner's OK.
+The five posts are in `web/content/blog/`, each with `draft: true`.
+
+**Owner, 2026-12-02:** the drafts look good. They are published after M25b's SEO pass, which tunes their titles,
+descriptions and headings to the searches most likely to reach Google and AI search. The pass keeps the plain language
+and the facts. The checks below still apply before each goes live.
 
 **To read them in the real page:** `cd web && npm run dev`, then open `http://localhost:5173/blog`. Drafts carry a
 "Draft" note.
