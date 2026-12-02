@@ -115,7 +115,7 @@ const SHIELD = "M12 2.8l7.2 2.9v5.4c0 4.6-3.1 8.4-7.2 10.1-4.1-1.7-7.2-5.5-7.2-1
 
 function Shield() {
   return (
-    <div className="relative flex size-[68px] items-center justify-center md:size-28">
+    <div className="play-on-view reveal relative flex size-[68px] items-center justify-center md:size-28">
       <div aria-hidden className="shield-glow absolute -inset-3.5 rounded-full md:-inset-[18px]" style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--gain) 26%, transparent), transparent 68%)" }} />
       <svg viewBox="0 0 24 24" fill="none" role="img" aria-label="A shield with a lock" className="relative size-16 md:size-[104px]">
         <path d={SHIELD} fill="var(--gain)" fillOpacity={0.12} stroke="var(--gain)" strokeWidth={1.15} strokeLinejoin="round" />

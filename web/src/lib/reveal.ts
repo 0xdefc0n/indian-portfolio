@@ -2,6 +2,8 @@
 // when the page mounts are hidden, so the prerendered first screen never flashes, and a block shows for good once it
 // has appeared. Blocks that arrive together follow one another. Nothing runs with reduced motion or without
 // IntersectionObserver: everything is simply shown. CSS: .reveal-pending / .revealed in index.css.
+// A .play-on-view element (the security strip's shield) also gets .playing, for good, when it comes into view: its
+// own one-time animation starts then.
 import { type RefObject, useEffect } from "react"
 
 const STAGGER_MS = 90
@@ -34,6 +36,17 @@ export function useReveal(root: RefObject<HTMLElement | null>) {
       // A block appears once its top is a little above the bottom of the screen.
       { rootMargin: "0px 0px -8% 0px" },
     )
+    const play = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue
+          e.target.classList.add("playing")
+          play.unobserve(e.target)
+        }
+      },
+      { rootMargin: "0px 0px -8% 0px" },
+    )
+    for (const it of el.querySelectorAll<HTMLElement>(".play-on-view")) play.observe(it)
     const phone = innerWidth < 768
     for (const it of el.querySelectorAll<HTMLElement>(".reveal")) {
       if (it.getBoundingClientRect().top < innerHeight) continue // on screen already, or above it
@@ -43,6 +56,7 @@ export function useReveal(root: RefObject<HTMLElement | null>) {
     }
     return () => {
       io.disconnect()
+      play.disconnect()
       for (const t of timers) clearTimeout(t)
     }
   }, [root])

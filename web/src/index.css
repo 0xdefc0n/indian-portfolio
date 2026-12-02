@@ -272,24 +272,21 @@
   }
 }
 
-/* The security strip's shield: always drawn; a light runs once around its edge, the open shackle clicks shut and the
-   green glow (the gain token) brightens. Once, on load on desktop; on the phone as it scrolls in. Never loops. */
-.shield-scan { stroke-dasharray: 10 54; stroke-dashoffset: 64; opacity: 0; animation: shield-scan 2.6s cubic-bezier(.5,0,.3,1) .6s both; }
-.shield-shackle { transform-box: fill-box; transform-origin: center bottom; animation: shackle-close .8s cubic-bezier(.3,1.5,.5,1) 2.4s both; }
-.shield-glow { animation: glow-in 2.4s ease 1.2s both; }
+/* The security strip's shield: always drawn, and at rest it is locked with its glow on. When it comes into view
+   (lib/reveal.ts adds .playing, once), a light runs around its edge, the open shackle clicks shut and the green glow
+   (the gain token) brightens. Timed, like the other reveals; on load where it's on screen already. Never loops; with
+   reduced motion, or without script, it simply shows locked. */
+.shield-scan { stroke-dasharray: 10 54; stroke-dashoffset: 64; opacity: 0; }
+.shield-shackle { transform-box: fill-box; transform-origin: center bottom; }
+.playing .shield-scan { animation: shield-scan 1.9s cubic-bezier(.5,0,.3,1) .35s both; }
+.playing .shield-glow { animation: glow-in 1.8s ease .6s both; }
+.playing .shield-shackle { animation: shackle-close .7s cubic-bezier(.3,1.5,.5,1) 1.75s both; }
 @keyframes shield-scan { 0% { stroke-dashoffset: 64; opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { stroke-dashoffset: 0; opacity: 0; } }
 @keyframes shackle-close { from { transform: translateY(-2.6px); } to { transform: none; } }
 @keyframes glow-in { from { opacity: .35; } to { opacity: 1; } }
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) and (max-width: 47.99rem) {
-    .shield-scan { animation: shield-scan linear both; animation-timeline: view(); animation-range: entry 30% cover 45%; }
-    .shield-glow { animation: glow-in linear both; animation-timeline: view(); animation-range: entry 40% cover 45%; }
-    .shield-shackle { animation: shackle-close linear both; animation-timeline: view(); animation-range: cover 38% cover 48%; }
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .shield-scan { display: none; }
-  .shield-shackle, .shield-glow { animation: none; }
+  .shield-shackle, .shield-glow { animation: none !important; }
 }
 /* Swipe rows on the phone: no scrollbar (the cards show there's more). */
 .rail { scrollbar-width: none; }

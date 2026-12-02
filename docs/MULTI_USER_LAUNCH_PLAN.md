@@ -2597,7 +2597,8 @@ encryption, and demo data only in every screenshot, image and post.
     each block below the fold fades, rises and sharpens once, in about 0.7 s, as it scrolls into view, and blocks
     arriving together follow one another (`lib/reveal.ts`, one IntersectionObserver; CSS in `index.css`). Blocks
     already on screen at load are never hidden. The demo card's line draws and its bars grow on load; the data icons
-    pop in. The shield plays once; on phones the swipe cards shrink slightly away from the middle (not dimmed, for
+    pop in. The shield fades in like the rest and plays its lock once when it comes into view (`.play-on-view` →
+    `.playing`), on load where it's already on screen; at rest it's locked; on phones the swipe cards shrink slightly away from the middle (not dimmed, for
     contrast) and the timeline draws as you scroll. Everything is shown as is with reduced motion or without script.
     The hero text rises without fading, so it counts as the largest paint.
   - The FAQ opens one answer at a time (owner, 2026-12-02): `<details name="landing-faq">`, no script.

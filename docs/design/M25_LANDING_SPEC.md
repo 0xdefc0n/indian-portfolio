@@ -106,6 +106,8 @@ Built as `web/src/pages/landing.tsx`, with its words in `web/src/lib/landing.ts`
   opened FAQ row. Now each block fades, rises and sharpens once, in about 0.7 s, when it scrolls into view, one after
   another; the demo chart draws and its bars grow on load; the data icons pop in. Phone swipe cards shrink slightly
   away from the middle instead of dimming (dimmed text failed contrast).
+- **The shield** fades in like the rest, then plays its lock once (light around the edge, shackle clicks shut, glow
+  brightens) when it comes into view, on desktop and phone alike, instead of being tied to scrolling on phones.
 - **The FAQ opens one answer at a time** (owner, 2026-12-02).
 - **The sliders** are drawn with the tokens (gold fill on a faint track); the browser's own track turned near-black in
   light mode.
