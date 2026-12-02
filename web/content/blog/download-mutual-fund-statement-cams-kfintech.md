@@ -1,9 +1,9 @@
 ---
-title: How to download your mutual fund statement from CAMS or KFintech
-description: Fill in a short form on the CAMS or KFintech website to get one PDF with all your mutual funds, then add it to PocketFolio for the whole family.
+title: How to download your mutual fund CAS from CAMS or KFintech
+description: Download one CAS (consolidated account statement) with all your mutual funds from CAMS or KFintech: the form, Summary or Detailed, and the password rules.
 date: 2026-12-02
 updated: 2026-12-02
-draft: true
+draft: false
 tags: [statements, mutual-funds, getting-started]
 ---
 
@@ -11,7 +11,7 @@ You can get one statement with all your mutual funds from the CAMS website or th
 
 *Last checked: 2 December 2026.*
 
-## What is this statement?
+## What is a CAS?
 
 It's called a CAS (a statement of all your mutual funds). CAMS and KFintech keep the records for fund houses (the companies that run mutual funds). They send one joint statement, so a request on either website covers funds looked after by both.
 
@@ -31,7 +31,7 @@ Pick Detailed. A Summary statement lists only what you hold and its value on one
 
 PocketFolio reads both. To see your returns, it needs the purchases, so ask for a Detailed statement that starts before your first investment.
 
-## Which password should I set?
+## Which password should I set for the CAS?
 
 The two websites have different rules. CAMS wants 8 to 15 characters, starting with a letter. It needs at least one capital letter, one number and one of these: `@ # $ * _`.
 
@@ -39,7 +39,7 @@ KFintech wants at least 8 characters with a capital letter, a small letter, a nu
 
 One password can work on both. Start with a letter and use 8 to 12 characters. Include a capital letter, a small letter, a number and one of `@ # $ * _`. `Meera#2026` has that shape, but pick your own.
 
-## How do I download it from CAMS?
+## How do I download the CAS from CAMS?
 
 1. Open the [CAS - CAMS+KFintech page](https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement) on camsonline.com.
 2. Under "Statement Type", pick "Detailed (Includes transaction listing)". Under "Period", pick "Specific Period" and set "From Date" to the year you first invested.
@@ -50,7 +50,7 @@ One password can work on both. Start with a letter and use 8 to 12 characters. I
 
 ![CAMS's CAS form with Detailed chosen. Outlines mark the Summary or Detailed choice and the period options (2), the three folio listing options (3), the Email box filled with asha@example.com (4), and the Password and Confirm Password boxes showing dots (5). The PAN (optional) box is left empty.](cams-cas-form.png "CAMS's CAS form, with the fields from steps 2 to 5 marked. Screenshot from camsonline.com, 1 December 2026.")
 
-## How do I download it from KFintech?
+## How do I download the CAS from KFintech?
 
 1. Open KFintech's [Consolidated Account Statement page](https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement).
 2. Next to "Statement Type", pick "Detailed", then pick a period as on CAMS. If you pick "Summary" instead, tick "With zero balance folio" to also list funds you've fully sold.

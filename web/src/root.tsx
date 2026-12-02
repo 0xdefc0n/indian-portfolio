@@ -11,11 +11,11 @@ import { Toaster } from "@/components/ui/sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { deviceLine, isOffline, type Me, SignedOut } from "@/lib/api"
-import { forgetMe, loadMe } from "@/lib/me"
+import { forgetMe, loadMe, signedInThisLoad } from "@/lib/me"
 import { countLaunch, useReloadWhenOnline } from "@/lib/pwa"
 import { LoginPage, VerifyLinkPage } from "@/pages/login"
 
-import { App, BlogIndexPage, BlogPostPage, ConsentPage, FirePage, LinkPage, MembersPage, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
+import { App, BlogIndexPage, BlogPostPage, ConsentPage, FirePage, LandingPage, LinkPage, MembersPage, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
 
 
 /**
@@ -73,6 +73,16 @@ function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
   )
 }
 
+/**
+ * "/" is two documents (plan §21.2): the Worker sends the prerendered landing page to visitors without a session and
+ * the app shell to everyone else. The prerender marks the landing page's #root, so the browser renders the page the
+ * Worker chose; the build-time render of "/" is the landing page.
+ */
+function Home({ ssrPath }: { ssrPath?: string }) {
+  const landing = ssrPath !== undefined ? ssrPath === "/" : document.getElementById("root")?.dataset.page === "/" && !signedInThisLoad()
+  return landing ? <LandingPage /> : <SignedIn page={App} />
+}
+
 function NotFound() {
   return (
     <div className="mx-auto mt-24 max-w-md text-center">
@@ -99,7 +109,7 @@ export function Root({ ssrPath }: { ssrPath?: string }) {
                 <Route path="/fire" component={FirePage} />
                 <Route path="/blog" component={BlogIndexPage} />
                 <Route path="/blog/:slug" component={BlogPostPage} />
-                <Route path="/">{() => <SignedIn page={App} />}</Route>
+                <Route path="/">{() => <Home ssrPath={ssrPath} />}</Route>
                 <Route path="/members">{() => <SignedIn page={MembersPage} />}</Route>
                 <Route path="/settings">{() => <SignedIn page={SettingsPage} />}</Route>
                 <Route path="/link">{() => <SignedIn page={LinkPage} />}</Route>

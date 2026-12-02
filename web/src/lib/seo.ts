@@ -3,16 +3,21 @@
 // M27 (/fire), M26 (/blog/*) and M25b (/) add their routes to PUBLIC_PAGES. Pure: no DOM, imported by Node too.
 import { POSTS, type PostMeta } from "./blog"
 import { FIRE_FAQ } from "./fire-content"
+import { DESCRIPTION as LANDING_DESCRIPTION, HEADLINE, LANDING_FAQ } from "./landing"
+import { LEGAL } from "./legal"
 
 export const SITE = {
   name: "PocketFolio",
   /** Canonical URLs always point at production; staging is never indexable (`indexable` below). */
   origin: "https://pocketfolio.in",
   logo: "/icons/icon-512.png",
-  /** Until M25b generates one image per page. */
-  image: "/icons/icon-512.png",
+  /** The share image for a page without its own (M25b: every page has one; scripts/share-images.mjs draws them). */
+  image: "/og/home.png",
   locale: "en_IN",
 } as const
+
+/** A page's share image, drawn by scripts/share-images.mjs at 1200 × 630 into public/og/<name>.png. */
+const shareImage = (name: string, alt: string) => ({ path: `/og/${name}.png`, width: 1200, height: 630, alt })
 
 const abs = (path: string) => new URL(path, SITE.origin).href
 
@@ -33,6 +38,8 @@ export type PublicPage = {
   lastmod?: string
   /** Links the blog's RSS feed from the head (M26). */
   feed?: boolean
+  /** An image at the top of the page that is its largest paint: preloaded from the head (M25b audit). */
+  preload?: string
   /** Its own share image (a post's cover, M26), instead of the site's. */
   image?: { path: string; width: number; height: number; alt: string }
 }
@@ -48,7 +55,7 @@ export const BLOG = {
   title: "Blog",
   h1: "Blog",
   description:
-    "Plain guides for Indian families: getting your CAS statements, keeping everyone's mutual funds and shares in one place, XIRR, fund overlap and FIRE.",
+    "Plain guides for Indian families: how to download your CAMS, KFintech and CDSL statements and broker files, and track everyone's investments in one place.",
   feed: "/blog/feed.xml",
   author: "the PocketFolio team",
 } as const
@@ -92,7 +99,9 @@ export function blogPages(posts: readonly PostMeta[] = POSTS): PublicPage[] {
       h1: BLOG.h1,
       title: BLOG.title,
       description: BLOG.description,
+      image: shareImage("blog", "The PocketFolio blog"),
       feed: true,
+      preload: posts[0]?.cover?.src,
       lastmod: posts.map((p) => p.updated).sort().at(-1),
       jsonLd: () => [
         {
@@ -114,7 +123,7 @@ export function blogPages(posts: readonly PostMeta[] = POSTS): PublicPage[] {
       title: p.title,
       description: p.description,
       article: { published: p.date, modified: p.updated },
-      ...(p.cover && { image: { path: p.cover.og, width: 1200, height: 630, alt: p.title } }),
+      ...(p.cover && { image: { path: p.cover.og, width: 1200, height: 630, alt: p.title }, preload: p.cover.src }),
       lastmod: p.updated,
       feed: true,
       jsonLd: () => [
@@ -125,7 +134,50 @@ export function blogPages(posts: readonly PostMeta[] = POSTS): PublicPage[] {
   ]
 }
 
+/**
+ * The landing page's own structured data (M25b). SoftwareApplication says what PocketFolio is and that it's free; no
+ * rating, since there are no real reviews to quote (M23 §4: never invent proof points). FAQPage repeats the questions
+ * shown on the page word for word (Google retired FAQ rich results in May 2026; AI search can still read it).
+ */
+export function softwareApplication() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "@id": `${SITE.origin}/#app`,
+    name: SITE.name,
+    url: abs("/"),
+    description: LANDING_DESCRIPTION,
+    applicationCategory: "FinanceApplication",
+    operatingSystem: "Web, Android, iOS",
+    browserRequirements: "A current web browser. It can be installed to the home screen.",
+    inLanguage: "en-IN",
+    image: abs(SITE.image),
+    offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+    featureList: [
+      "Mutual funds from CAMS and KFintech statements",
+      "Shares, ETFs and funds from CDSL statements",
+      "Broker holdings files from Zerodha, Groww and Dhan",
+      "FD, PPF, EPF, gold and silver added by hand",
+      "XIRR for each fund, person and the whole family",
+      "A 0 to 100 benchmark score for funds and shares",
+      "The shares inside your mutual funds",
+      "FIRE calculator",
+    ],
+    publisher: { "@id": `${SITE.origin}/#organization` },
+  }
+}
+
 export const PUBLIC_PAGES: readonly PublicPage[] = [
+  {
+    path: "/",
+    file: "landing.html",
+    h1: HEADLINE,
+    title: "Family mutual fund and portfolio tracker for India",
+    description:
+      "Track your whole family's mutual funds, shares, FD, PPF, EPF and gold in one place, free. Upload each person's statement; only you sign in.",
+    image: shareImage("home", "PocketFolio: your whole family's wealth, in one place"),
+    jsonLd: () => [softwareApplication(), faqPage(LANDING_FAQ)],
+  },
   {
     path: "/fire",
     file: "fire.html",
@@ -133,6 +185,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     title: "FIRE calculator for India",
     description:
       "Work out your FIRE number, the age you could stop working and the SIP you need, with Indian inflation and step-up SIPs. Nothing you type leaves your browser.",
+    image: shareImage("fire", "PocketFolio FIRE calculator for India"),
     jsonLd: () => [faqPage(FIRE_FAQ)],
   },
   {
@@ -142,6 +195,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     title: "Privacy policy",
     description:
       "What PocketFolio keeps about your family, why, how it's encrypted, and how to download or delete it, in line with India's DPDP Act, 2023.",
+    image: shareImage("privacy", "PocketFolio privacy policy"),
   },
   {
     path: "/terms",
@@ -150,6 +204,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     title: "Terms of use",
     description:
       "The terms for using PocketFolio: who can use it, what the figures mean, fair use, and why it isn't investment advice.",
+    image: shareImage("terms", "PocketFolio terms of use"),
   },
   {
     path: "/security",
@@ -158,6 +213,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     title: "Security",
     description:
       "How PocketFolio protects your family's data: AES-256 encryption with a key per family, statement PDFs deleted after reading, and deletion for good.",
+    image: shareImage("security", "How PocketFolio protects your family's data"),
   },
   ...blogPages(),
 ]
@@ -173,7 +229,9 @@ export const PUBLIC_NAV = [
 
 export const publicPage = (path: string) => PUBLIC_PAGES.find((p) => p.path === path)
 
-export const fullTitle = (page: Pick<PublicPage, "title">) => `${page.title} · ${SITE.name}`
+/** "<page> · PocketFolio"; the landing page leads with the name instead. */
+export const fullTitle = (page: Pick<PublicPage, "title"> & { path?: string }) =>
+  page.path === "/" ? `${SITE.name}: ${page.title}` : `${page.title} · ${SITE.name}`
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
@@ -192,6 +250,10 @@ export function structuredData() {
       name: SITE.name,
       url: abs("/"),
       logo: abs(SITE.logo),
+      // M25b audit (geo): the publisher's description and its public support address, as in the footer. No sameAs
+      // until there are real profiles to point at (M30).
+      description: "PocketFolio is a family wealth tracker for India: one login for everyone's mutual funds, shares, deposits and gold.",
+      contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: LEGAL.contactEmail, availableLanguage: "en" },
     },
     {
       "@context": "https://schema.org",
@@ -209,6 +271,7 @@ export function structuredData() {
 export function headTags(page: PublicPage, { indexable }: { indexable: boolean }) {
   const title = fullTitle(page)
   const url = abs(page.path)
+  const image = page.image ?? { path: SITE.image, width: 1200, height: 630, alt: SITE.name }
   return [
     `<title>${esc(title)}</title>`,
     `<meta name="description" content="${esc(page.description)}" />`,
@@ -226,18 +289,16 @@ export function headTags(page: PublicPage, { indexable }: { indexable: boolean }
     `<meta property="og:title" content="${esc(title)}" />`,
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${abs(page.image?.path ?? SITE.image)}" />`,
-    ...(page.image
-      ? [
-          `<meta property="og:image:width" content="${page.image.width}" />`,
-          `<meta property="og:image:height" content="${page.image.height}" />`,
-          `<meta property="og:image:alt" content="${esc(page.image.alt)}" />`,
-        ]
-      : []),
-    `<meta name="twitter:card" content="${page.image ? "summary_large_image" : "summary"}" />`,
+    `<meta property="og:image" content="${abs(image.path)}" />`,
+    `<meta property="og:image:width" content="${image.width}" />`,
+    `<meta property="og:image:height" content="${image.height}" />`,
+    `<meta property="og:image:alt" content="${esc(image.alt)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${esc(title)}" />`,
     `<meta name="twitter:description" content="${esc(page.description)}" />`,
-    `<meta name="twitter:image" content="${abs(page.image?.path ?? SITE.image)}" />`,
+    `<meta name="twitter:image" content="${abs(image.path)}" />`,
+    `<meta name="twitter:image:alt" content="${esc(image.alt)}" />`,
+    ...(page.preload ? [`<link rel="preload" as="image" href="${esc(page.preload)}" fetchpriority="high" />`] : []),
     ...(page.feed ? [`<link rel="alternate" type="application/rss+xml" title="${SITE.name} blog" href="${abs(BLOG.feed)}" />`] : []),
     ...[...structuredData(), ...(page.jsonLd?.() ?? [])].map(jsonScript),
   ].join("\n    ")
@@ -245,16 +306,44 @@ export function headTags(page: PublicPage, { indexable }: { indexable: boolean }
 
 /**
  * robots.txt. Production: everything public may be crawled, including the AI search bots (OAI-SearchBot,
- * PerplexityBot) and the AI training bots (GPTBot, Google-Extended): owner, 2026-11-29, M25a. Every other build
- * (staging, local) blocks all crawling, and its pages also carry noindex.
+ * Claude-SearchBot, PerplexityBot) and the AI training bots (GPTBot, ClaudeBot, Google-Extended): owner, 2026-11-29,
+ * M25a ("allow the AI crawlers"); Anthropic's two were added in M25b's audit. Each is named, so the file says so
+ * plainly, though `*` already allows them. Every other build (staging, local) blocks all crawling, and its pages also
+ * carry noindex.
  */
 export function robotsTxt({ indexable }: { indexable: boolean }) {
   if (!indexable) return "# Not production: nothing here is for search engines.\nUser-agent: *\nDisallow: /\n"
-  const agents = ["*", "OAI-SearchBot", "PerplexityBot", "GPTBot", "Google-Extended"]
+  const agents = ["*", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "GPTBot", "ClaudeBot", "Google-Extended"]
   return [
     "# PocketFolio. Public pages may be crawled; the app and its API may not.",
     ...agents.flatMap((a) => [`User-agent: ${a}`, "Allow: /", "Disallow: /api/", ""]),
     `Sitemap: ${abs("/sitemap.xml")}`,
+    "",
+  ].join("\n")
+}
+
+/**
+ * /llms.txt (llmstxt.org): what PocketFolio is and its public pages, for AI tools that read it. Google says it doesn't
+ * use it (M23, M25b audit), so it's kept short and built from the same list as the sitemap.
+ */
+export function llmsTxt(pages: readonly PublicPage[] = PUBLIC_PAGES) {
+  const line = (p: PublicPage) => `- [${p.path === "/" ? SITE.name : p.title}](${abs(p.path)}): ${p.description}`
+  const posts = pages.filter((p) => p.path.startsWith("/blog/"))
+  const main = pages.filter((p) => !p.path.startsWith("/blog/") && !["/privacy", "/terms", "/security"].includes(p.path))
+  const legal = pages.filter((p) => ["/privacy", "/terms", "/security"].includes(p.path))
+  return [
+    `# ${SITE.name}`,
+    "",
+    `> ${LANDING_DESCRIPTION}`,
+    "",
+    "PocketFolio is a web app for Indian families. One person signs in and uploads each family member's statement (CAMS, KFintech or CDSL, or a broker holdings file from Zerodha, Groww or Dhan); FD, PPF, EPF, gold and silver are added by hand. It shows values at today's prices, XIRR, a benchmark score and the shares inside mutual funds. It is free today, shows analytics only and is not investment advice.",
+    "",
+    "## Pages",
+    ...main.map(line),
+    ...(posts.length ? ["", "## Guides", ...posts.map(line)] : []),
+    "",
+    "## Policies",
+    ...legal.map(line),
     "",
   ].join("\n")
 }

@@ -1,9 +1,9 @@
 ---
-title: How to add your parents' and spouse's investments in one place
-description: Get your parents' and spouse's mutual fund and share statements, even if they rarely use email, and add them all to one PocketFolio login.
+title: How to track your parents' and spouse's investments in one place
+description: Get your parents' and spouse's mutual fund and share statements, even if they rarely use email, and track them all from one PocketFolio login.
 date: 2026-12-02
 updated: 2026-12-02
-draft: true
+draft: false
 tags: [family, statements, getting-started]
 ---
 

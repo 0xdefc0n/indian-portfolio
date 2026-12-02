@@ -1,9 +1,9 @@
 ---
 title: How to download your Zerodha, Groww or Dhan holdings statement
-description: Where to find the holdings statement in Zerodha Console, Groww and Dhan, and how to add each family member's file to PocketFolio.
+description: Where to download the holdings statement in Zerodha Console, Groww and Dhan, what it contains, and how to add each family member's file to PocketFolio.
 date: 2026-12-02
 updated: 2026-12-02
-draft: true
+draft: false
 tags: [brokers, shares, getting-started]
 ---
 
@@ -24,7 +24,7 @@ Use the broker's holdings statement instead in two cases:
 
 Each broker calls the file something different. Zerodha says "holdings report", Groww says "Stocks-Holding statement" and Dhan says "Holding Summary". PocketFolio calls all of them a holdings statement.
 
-## How do I download it from Zerodha?
+## How do I download it from Zerodha Console?
 
 Zerodha keeps it in Console, its website for reports (console.zerodha.com). On a computer:
 

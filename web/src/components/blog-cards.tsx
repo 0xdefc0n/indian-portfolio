@@ -13,14 +13,15 @@ export function PostDate({ post }: { post: PostMeta }) {
   )
 }
 
-export function PostCard({ post, heading: H = "h2" }: { post: PostMeta; heading?: "h2" | "h3" }) {
+/** eager: the first card at the top of /blog, which is the page's largest paint (M25b audit); the rest load lazily. */
+export function PostCard({ post, heading: H = "h2", eager = false }: { post: PostMeta; heading?: "h2" | "h3"; eager?: boolean }) {
   return (
     <Link
       href={`/blog/${post.slug}`}
       className="glass lift flex h-full flex-col overflow-hidden rounded-[24px] focus-visible:outline-2 focus-visible:outline-ring"
     >
       {post.cover && (
-        <img src={post.cover.src} width={post.cover.width} height={post.cover.height} alt="" loading="lazy" decoding="async" className="aspect-[40/21] h-auto w-full object-cover" />
+        <img src={post.cover.src} width={post.cover.width} height={post.cover.height} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" className="aspect-[40/21] h-auto w-full object-cover" />
       )}
       <div className="flex flex-1 flex-col p-5 sm:p-6">
         <p className="text-xs text-muted-foreground">
@@ -34,12 +35,12 @@ export function PostCard({ post, heading: H = "h2" }: { post: PostMeta; heading?
   )
 }
 
-export function PostGrid({ posts, heading, className }: { posts: readonly PostMeta[]; heading?: "h2" | "h3"; className?: string }) {
+export function PostGrid({ posts, heading, className, eagerFirst = false }: { posts: readonly PostMeta[]; heading?: "h2" | "h3"; className?: string; eagerFirst?: boolean }) {
   return (
     <ul className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3", className)}>
-      {posts.map((p) => (
+      {posts.map((p, i) => (
         <li key={p.slug}>
-          <PostCard post={p} heading={heading} />
+          <PostCard post={p} heading={heading} eager={eagerFirst && i === 0} />
         </li>
       ))}
     </ul>

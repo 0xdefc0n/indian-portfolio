@@ -28,7 +28,7 @@ export function BlogIndexPage() {
             in one place, and making sense of returns. Every guide links to the official sources it relies on.
           </p>
         </div>
-        {POSTS.length > 0 ? <PostGrid posts={POSTS} /> : <p className="text-muted-foreground">No posts yet.</p>}
+        {POSTS.length > 0 ? <PostGrid posts={POSTS} eagerFirst /> : <p className="text-muted-foreground">No posts yet.</p>}
         <p className="mt-8 text-sm">
           <a href={BLOG.feed} className={backLink}>RSS feed</a>
         </p>

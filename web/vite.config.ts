@@ -24,12 +24,24 @@ export default defineConfig(({ isSsrBuild }) => ({
       workbox: {
         globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico}'],
         // screens/: install-dialog screenshots, fetched only by the browser's install UI. blog/: prerendered posts; the
-        // service worker answers navigations with the app shell anyway, which renders the post itself.
-        globIgnores: ['screens/**', 'blog/**', 'blog.html'],
+        // service worker answers navigations with the app shell anyway, which renders the post itself. og/: share
+        // images, fetched by link previews, never by the app. landing.html: only ever served by the Worker, on "/".
+        globIgnores: ['screens/**', 'blog/**', 'blog.html', 'og/**', 'landing.html'],
+        // "/" isn't answered from the precache: the Worker decides between the landing page and the app (plan §21.2,
+        // M25b), so a signed-out visitor who has the service worker still gets the landing page. Offline, the app
+        // shell answers instead (below), as before.
+        directoryIndex: null,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/$/],
         cleanupOutdatedCaches: true,
-        runtimeCaching: [{ urlPattern: ({ url }) => url.pathname.startsWith('/api/'), handler: 'NetworkOnly' }],
+        runtimeCaching: [
+          { urlPattern: ({ url }) => url.pathname.startsWith('/api/'), handler: 'NetworkOnly' },
+          {
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && url.pathname === '/',
+            handler: 'NetworkOnly',
+            options: { precacheFallback: { fallbackURL: '/index.html' } },
+          },
+        ],
       },
     }),
   ],

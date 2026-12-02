@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest"
 import { POSTS } from "@/lib/blog"
 import { parsePost } from "@/lib/blog-source"
 import { FIRE_FAQ } from "@/lib/fire-content"
-import { articleJsonLd, PUBLIC_PAGES, SITE } from "@/lib/seo"
+import { DEMO_FAMILY, HEADLINE, LANDING_FAQ, QUICK_ASSUMPTIONS, SECURITY, STEPS } from "@/lib/landing"
+import { articleJsonLd, fullTitle, PUBLIC_PAGES, SITE } from "@/lib/seo"
 
 const built = import.meta.glob<string>("../dist/**/*.html", { query: "?raw", import: "default", eager: true })
 const file = (name: string) => built[`../dist/${name}`]
@@ -28,10 +29,21 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
   it.each(PUBLIC_PAGES.map((p) => [p.path, p] as const))("%s has its content, title, canonical and structured data", (_, p) => {
     const html = file(p.file)
     expect(html).toBeDefined()
-    const root = html.slice(html.indexOf('<div id="root">'))
+    const root = html.slice(html.indexOf('<div id="root"'))
     expect(root).toMatch(new RegExp(`<h1[^>]*>${reactText(p.h1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</h1>`))
     expect(root.length).toBeGreaterThan(3000) // the whole page, not an empty shell or a skeleton
-    expect(html).toContain(`<title>${p.title.replace(/&/g, "&amp;").replace(/"/g, "&quot;")} · PocketFolio</title>`)
+    expect(html).toContain(`<title>${fullTitle(p).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}</title>`)
+    // Its own share image, in the build at 1200 × 630.
+    const og = /<meta property="og:image" content="([^"]+)"/.exec(html)![1]!.replace(SITE.origin, "")
+    expect(images).toContain(`../dist${og}`)
+    expect(html).toContain('<meta property="og:image:width" content="1200" />')
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />')
+    // Every structured-data block parses and names its type and context.
+    for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) {
+      const d = JSON.parse(m[1]!)
+      expect(d["@context"]).toBe("https://schema.org")
+      expect(typeof d["@type"]).toBe("string")
+    }
     expect(html).toContain(`<link rel="canonical" href="${SITE.origin}${p.path}" />`)
     expect(html).toContain('"@type":"Organization"')
     expect(html.match(/<title>/g)).toHaveLength(1)
@@ -49,6 +61,52 @@ describe.skipIf(!file("index.html"))("prerendered pages (web/dist)", () => {
     expect(html).toContain(`"name":"${FIRE_FAQ[0]!.q}"`)
     expect(html).toContain('<meta name="description" content="Work out your FIRE number')
     expect(text["../dist/sitemap.xml"]).toContain(`<loc>${SITE.origin}/fire</loc>`)
+  })
+
+  it("/ is the landing page: every section's text, the demo family, the FIRE teaser, the FAQ and its data (M25b)", () => {
+    const html = file("landing.html")!
+    expect(html).toContain('<div id="root" data-page="/">')
+    const root = html.slice(html.indexOf('<div id="root"'))
+    const t = (s: string) => expect(root, s).toContain(reactText(s))
+    t(HEADLINE)
+    for (const s of ["Get started free", "See a demo family", "Your family&#x27;s data stays locked to your family", "How it works", "What you&#x27;ll see",
+      "When can you stop working?", "What happens to your data", "Questions", "See your family&#x27;s wealth in one place"]) expect(root).toContain(s)
+    for (const s of SECURITY) t(s.title)
+    for (const s of STEPS) t(s.title)
+    for (const m of DEMO_FAMILY) t(m.label)
+    t(QUICK_ASSUMPTIONS)
+    expect(root).toContain('href="/login"')
+    expect(root).toContain('href="/fire"')
+    // Every FAQ answer is in the HTML (an open <details> or a closed one), not only the questions.
+    for (const f of LANDING_FAQ) {
+      t(f.q)
+      t(f.a)
+    }
+    expect(root).not.toMatch(/minor/i) // FAQ 11 left out (owner, 2026-12-02)
+    expect(root).not.toMatch(/NSDL or CDSL|CAMS, KFintech, NSDL/) // NSDL-issued statements aren't read yet
+    const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]!))
+    const faq = ld.find((d) => d["@type"] === "FAQPage")
+    expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(LANDING_FAQ.map((f) => f.q))
+    expect(faq.mainEntity.map((q: { acceptedAnswer: { text: string } }) => q.acceptedAnswer.text)).toEqual(LANDING_FAQ.map((f) => f.a))
+    const app = ld.find((d) => d["@type"] === "SoftwareApplication")
+    expect(app.offers).toEqual({ "@type": "Offer", price: "0", priceCurrency: "INR" })
+    expect(app.aggregateRating).toBeUndefined() // no invented ratings
+    expect(html).toContain(`<link rel="canonical" href="${SITE.origin}/" />`)
+    expect(text["../dist/sitemap.xml"]).toContain(`<loc>${SITE.origin}/</loc>`)
+  })
+
+  it("the landing page shows the newest published posts, and only those (M25b)", () => {
+    const html = file("landing.html")!
+    const section = html.slice(html.indexOf('<section id="blog"'), html.indexOf("</section>", html.indexOf('<section id="blog"')))
+    expect(section.length).toBeGreaterThan(100)
+    for (const p of POSTS.slice(0, 3)) expect(section).toContain(`href="/blog/${p.slug}"`)
+    for (const p of POSTS.slice(3)) expect(section).not.toContain(`href="/blog/${p.slug}"`)
+  })
+
+  it("llms.txt lists every public page (M25b)", () => {
+    const llms = shipped["../dist/llms.txt"]!
+    expect(llms).toMatch(/^# PocketFolio\n\n> /)
+    for (const p of PUBLIC_PAGES) expect(llms).toContain(`(${SITE.origin}${p.path})`)
   })
 
   it("the app shell (every app route) is noindex and has an empty #root", () => {

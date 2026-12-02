@@ -86,3 +86,21 @@ glass cards, dark first with the theme toggle. No new colours: the security stri
   calculator module and sends nothing.
 - **Pick the screenshots and the demo family** from synthetic data only.
 - **Check the security strip's wording against the code** again before launch.
+
+## 6. As built (M25b, 2026-12-02)
+
+Built as `web/src/pages/landing.tsx`, with its words in `web/src/lib/landing.ts`. Differences from the boards:
+- **The maker's note is left out** (owner, 2026-12-02); section 9 can come back when the owner writes it.
+- **10 FAQs:** 11 (minors' folios) is dropped (owner, 2026-12-02). FAQ 1 and 4 no longer name NSDL statements; FAQ 2
+  gives the real password rules (CDSL: the first holder's PAN in capitals; CAMS/KFintech: the one set on the form).
+- **How it works, step 1:** "CAMS, KFintech or CDSL, or a holdings file from their broker", linking to the CAMS/KFintech
+  guide.
+- **The demo family's switch is the dashboard's own** (`Segmented`), not the board's pill chips.
+- **The FIRE teaser runs M27's calculator** instead of the board's 25× rule, so its footnote states that calculator's
+  assumptions (11% before, 8% after, 7% inflation, 10% step-up, to 90). The demo couple's numbers are worked out by
+  the same code.
+- **The hero text rises without fading** (the demo card still fades in), so the headline counts as the page's
+  largest paint.
+- **From the blog** uses the blog's own post cards (with covers).
+- **The sliders** are drawn with the tokens (gold fill on a faint track); the browser's own track turned near-black in
+  light mode.

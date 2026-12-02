@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { signedInThisLoad } from "@/lib/me"
 import { fullTitle, PUBLIC_NAV, publicPage, SITE } from "@/lib/seo"
+import { cn } from "@/lib/utils"
 
 const navLink =
   "inline-flex min-h-11 items-center rounded-xl px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:text-foreground"
@@ -16,8 +17,17 @@ const navLink =
 /**
  * footer: false for a screen that fits the viewport (the consent screen links the policies itself).
  * nav: false where the visitor is already signing in or signed in (the login and consent screens).
+ * stickyOnPhone / phoneNav (the landing page, M25b): on phones a frosted header that stays on top, without the row of
+ * links under it (the footer has them).
  */
-export function PublicShell({ children, home = true, footer = true, nav = true }: { children: React.ReactNode; home?: boolean; footer?: boolean; nav?: boolean }) {
+export function PublicShell({ children, home = true, footer = true, nav = true, stickyOnPhone = false, phoneNav = true }: {
+  children: React.ReactNode
+  home?: boolean
+  footer?: boolean
+  nav?: boolean
+  stickyOnPhone?: boolean
+  phoneNav?: boolean
+}) {
   const [path] = useLocation()
   // The prerendered page already has its title; this keeps it right when moving between public pages in the app.
   useEffect(() => {
@@ -29,11 +39,17 @@ export function PublicShell({ children, home = true, footer = true, nav = true }
   const signedIn = signedInThisLoad()
   return (
     <div className="flex min-h-svh flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-      <header className="mx-auto flex h-[68px] w-full max-w-[1240px] items-center justify-between gap-2 px-4 sm:px-7">
+      <header
+        className={cn(
+          "mx-auto flex h-[68px] w-full max-w-[1240px] items-center justify-between gap-2 px-4 sm:px-7",
+          stickyOnPhone && "max-md:sticky max-md:top-0 max-md:z-30 max-md:h-[60px] max-md:bg-background/80 max-md:backdrop-blur-lg",
+        )}
+      >
+        {/* A full page load: the Worker decides whether "/" is the landing page or the app (plan §21.2). */}
         {home ? (
-          <Link href="/" aria-label="PocketFolio home" className="flex min-h-11 items-center">
+          <a href="/" aria-label="PocketFolio home" className="flex min-h-11 items-center">
             <Wordmark />
-          </Link>
+          </a>
         ) : (
           <Wordmark />
         )}
@@ -50,12 +66,12 @@ export function PublicShell({ children, home = true, footer = true, nav = true }
           <ThemeToggle />
           {nav && (
             <Button variant="outline" className="h-11 rounded-xl px-4" asChild>
-              {signedIn ? <Link href="/">Your portfolio</Link> : <Link href="/login">Sign in</Link>}
+              {signedIn ? <a href="/">Your portfolio</a> : <Link href="/login">Sign in</Link>}
             </Button>
           )}
         </div>
       </header>
-      {nav && links.length > 0 && (
+      {nav && phoneNav && links.length > 0 && (
         // Phones: the same links as a row under the header, so nothing hides behind a menu.
         <nav aria-label="Main" className="mx-auto -mt-2 flex w-full max-w-[1240px] gap-1 px-2 sm:hidden">
           {links.map((l) => (
@@ -66,7 +82,7 @@ export function PublicShell({ children, home = true, footer = true, nav = true }
         </nav>
       )}
       <div className="flex-1">{children}</div>
-      {footer && <LegalFooter />}
+      {footer && <LegalFooter links={links} />}
     </div>
   )
 }

@@ -1,9 +1,9 @@
 ---
-title: Track your whole family's mutual funds and shares in one place
-description: Upload each family member's mutual fund or demat statement to PocketFolio and see the whole family's wealth on one screen, with one login.
+title: How to track your whole family's mutual funds and shares in one place
+description: Track your family's mutual funds and shares in one place: upload each person's CAMS, KFintech or CDSL statement and see everyone together, with one login.
 date: 2026-12-02
 updated: 2026-12-02
-draft: true
+draft: false
 tags: [family, getting-started, mutual-funds]
 ---
 
@@ -11,7 +11,7 @@ You can see your whole family's mutual funds and shares in one place by uploadin
 
 *Last checked: 2 December 2026.*
 
-## How does it work?
+## How does a family portfolio tracker work?
 
 You do the same thing for each person in the family:
 
@@ -64,7 +64,7 @@ The money is split into mutual funds, stocks and ETFs, FD, PPF and EPF, and gold
 
 Values update every day from AMFI's fund prices and from market prices. New purchases appear when you upload a newer statement. PocketFolio doesn't fetch statements for you or link to any account.
 
-## How is this different from other family apps?
+## How is this different from other family portfolio apps?
 
 In many family apps, each member needs their own account. That is hard when a parent doesn't use apps. This table uses each app's own pages, as of December 2026.
 

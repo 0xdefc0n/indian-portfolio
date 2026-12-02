@@ -247,3 +247,60 @@
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes pop { from { transform: scale(0); } }
+
+/* Landing page motion (M25b; docs/design/M25_LANDING_SPEC.md §4). CSS scroll-driven, no script: headings, cards and
+   rows fade in, rise and come into focus as they enter the screen, siblings one after another; swipe cards settle
+   into focus in the middle; the phone timeline's line draws as you scroll. Browsers without view timelines, and
+   visitors who prefer reduced motion, simply see everything. */
+@keyframes reveal { from { opacity: 0; transform: translateY(32px) scale(.985); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes focus-card { 0% { opacity: .45; transform: scale(.92); } 35%, 65% { opacity: 1; transform: none; } 100% { opacity: .45; transform: scale(.92); } }
+@keyframes draw-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 26%; }
+    .reveal:nth-child(2) { animation-range: entry 8% cover 32%; }
+    .reveal:nth-child(3) { animation-range: entry 16% cover 38%; }
+    .reveal:nth-child(4) { animation-range: entry 22% cover 42%; }
+    .reveal:nth-child(5) { animation-range: entry 28% cover 46%; }
+    .reveal:nth-child(6) { animation-range: entry 32% cover 50%; }
+    @media (max-width: 47.99rem) {
+      .rail-card { animation: focus-card linear both; animation-timeline: view(inline); }
+      .draw-line { transform-origin: top; animation: draw-down linear both; animation-timeline: view(); animation-range: entry 10% cover 60%; }
+    }
+  }
+}
+
+/* The security strip's shield: always drawn; a light runs once around its edge, the open shackle clicks shut and the
+   green glow (the gain token) brightens. Once, on load on desktop; on the phone as it scrolls in. Never loops. */
+.shield-scan { stroke-dasharray: 10 54; stroke-dashoffset: 64; opacity: 0; animation: shield-scan 2.6s cubic-bezier(.5,0,.3,1) .6s both; }
+.shield-shackle { transform-box: fill-box; transform-origin: center bottom; animation: shackle-close .8s cubic-bezier(.3,1.5,.5,1) 2.4s both; }
+.shield-glow { animation: glow-in 2.4s ease 1.2s both; }
+@keyframes shield-scan { 0% { stroke-dashoffset: 64; opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes shackle-close { from { transform: translateY(-2.6px); } to { transform: none; } }
+@keyframes glow-in { from { opacity: .35; } to { opacity: 1; } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (max-width: 47.99rem) {
+    .shield-scan { animation: shield-scan linear both; animation-timeline: view(); animation-range: entry 30% cover 45%; }
+    .shield-glow { animation: glow-in linear both; animation-timeline: view(); animation-range: entry 40% cover 45%; }
+    .shield-shackle { animation: shackle-close linear both; animation-timeline: view(); animation-range: cover 38% cover 48%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shield-scan { display: none; }
+  .shield-shackle, .shield-glow { animation: none; }
+}
+/* Swipe rows on the phone: no scrollbar (the cards show there's more). */
+.rail { scrollbar-width: none; }
+.rail::-webkit-scrollbar { display: none; }
+/* The landing page's FIRE sliders: a native range drawn with the tokens (gold fill on a faint track), the same in
+   both themes. Chrome's default track turns near-black in light mode when the accent is gold. --fill is set inline. */
+.range { appearance: none; background: transparent; cursor: pointer; }
+.range::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(to right, var(--gold) var(--fill, 0%), color-mix(in srgb, var(--foreground) 12%, transparent) var(--fill, 0%)); }
+.range::-moz-range-track { height: 6px; border-radius: 99px; background: linear-gradient(to right, var(--gold) var(--fill, 0%), color-mix(in srgb, var(--foreground) 12%, transparent) var(--fill, 0%)); }
+.range::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--gold); border: 3px solid var(--background); box-shadow: 0 0 0 1px var(--border); }
+.range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--gold); border: 3px solid var(--background); box-shadow: 0 0 0 1px var(--border); }
+.range:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 8px; }
+/* The landing hero's text rises in without fading (M25b): text that starts transparent isn't counted as the largest
+   paint, so a fade would hold the page's LCP back by the length of the animation. */
+@keyframes rise-in-place { from { transform: translateY(14px); } to { transform: none; } }
+.rise-text { animation: rise-in-place 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }

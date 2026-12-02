@@ -138,3 +138,54 @@ Not verified:
 - whether the PyPI and npm packages match the reviewed source;
 - whether the GitHub tags match the reviewed commits;
 - the claude-seo companion plugin `seo-cockpit`, which is on a separate branch and wasn't reviewed.
+
+## M25b: installed, and the audit (2026-12-02)
+
+**Owner's answers (2026-12-02):** install both, as recommended above.
+
+- **claude-seo:** `seo-geo`, `seo-schema` and `seo-sitemap` are in `.claude/skills/`, copied from commit `5d7d85e`
+  (checked out again and confirmed). All three `SKILL.md` files were read in full again before copying, and the
+  reference files were scanned. The three script calls are replaced by plain instructions; what changed is listed in
+  `.claude/skills/PROVENANCE.md`.
+- **geo-audit-skill:** the `geo` CLI 1.2.1 is installed with `uv tool install` from a checkout of commit `17fd0d2`,
+  without the Playwright extra and without its skills. `--brand` and `--assistants` were never used. Its history of
+  the public pages it fetched is in `~/.geo`.
+
+**How the audit ran:** a production build (`SITE_ENV=production`, so pages are indexable) served locally the way the
+Worker serves it (`/` → `landing.html`, gzip). Three tools:
+- `geo audit` (crawl of 10 pages), `geo validate` on each of the 11 public pages, `geo llmstxt`;
+- Lighthouse 13.6.0, pinned (not `@latest`), mobile and desktop;
+- the prerender tests (content, head tags, JSON-LD, share images, sitemap, llms.txt).
+
+**Found and fixed:**
+
+| Finding | Tool | Fix |
+|---|---|---|
+| Links inside sentences on the policy pages told apart by colour only (contrast 1.57:1 with the text) | Lighthouse accessibility | Those links are underlined |
+| The landing page's LCP waited for the hero's fade-in (the wordmark became the LCP, 3.1 s on mobile) | Lighthouse performance | The hero text rises without fading: LCP 0.90 s |
+| `/blog`'s first cover was lazy-loaded although it's the largest paint | Lighthouse performance | The first card loads eagerly at high priority; the top image of `/blog` and of each post is preloaded from the head |
+| The publisher's `Organization` had only name, URL and logo | `geo` (schema.organization) | A description and the support address as `contactPoint` |
+| The blog's description promised XIRR, overlap and FIRE posts that aren't published | review | Rewritten to match the five published guides |
+| Signed-out visitors with the service worker got the app shell on `/` (and then `/login`) | headless check | `/` goes to the Worker; offline falls back to the shell |
+
+**Results after the fixes:** Lighthouse SEO 100, accessibility 100 and best practices 100 on every public page;
+performance 100 on `/`, `/fire` and the policy pages, 93–94 on the blog (the full table is in plan §21.2). `geo
+validate`: the structured data on all 11 pages is valid, with no high or critical findings (schema score 94 on `/`, 90
+on each post, 70–82 elsewhere). `geo llmstxt`: valid.
+
+**Not fixed, and why:**
+- **HTTPS and HSTS** (`geo` transport_security): the audit ran on local http. Production is https, but
+  `staging.pocketfolio.in` sends no `Strict-Transport-Security` header. HSTS is a Cloudflare zone setting that affects
+  every subdomain, so it's for M16 (hardening) with the owner's OK.
+- **Authorship** (`geo` content.expertise, "no named author with a Person"): the byline "the PocketFolio team" with
+  the `Organization` as author is the owner's decision (2026-12-01).
+- **`/login` findings** (thin content, no structured data, no share card): it's the app's sign-in screen, `noindex`,
+  not a public page.
+- **No `sameAs` on `Organization`:** there are no social profiles yet (M30).
+- **Answer-type schema on posts** (`geo` schema.breadth wants FAQPage or HowTo): posts already use question headings
+  with the answer first. Google retired FAQ and HowTo rich results, and adding FAQPage to every post would repeat the
+  page for no gain.
+- **Blog LCP about 3 s on throttled mobile:** the covers are 1440 px WebP on every screen. A smaller size for phones
+  (`srcset`) is a change to the blog plugin; listed under M26 "Later".
+- **Freshness dates on `/`, `/fire`, `/security`** (`geo` content.freshness): the posts carry "Last checked"; the
+  landing page has no date to show.

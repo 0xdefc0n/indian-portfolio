@@ -41,7 +41,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 const Mail = ({ to }: { to: string }) => (
-  <a href={`mailto:${to}`} className="text-primary underline-offset-4 hover:underline">{to}</a>
+  <a href={`mailto:${to}`} className="text-primary underline underline-offset-4">{to}</a>
 )
 
 function Contact() {
@@ -95,7 +95,7 @@ export function PrivacyPage() {
         <p>
           Your data is only ever unlocked automatically, to build your dashboard. Nobody at PocketFolio looks at your
           portfolio: there's no screen or tool for it, and our logs never contain it. See{" "}
-          <Link href="/security" className="text-primary underline-offset-4 hover:underline">Security</Link> for more.
+          <Link href="/security" className="text-primary underline underline-offset-4">Security</Link> for more.
         </p>
       </Section>
 

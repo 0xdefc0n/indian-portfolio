@@ -2497,7 +2497,7 @@ encryption, and demo data only in every screenshot, image and post.
   - `Organization` and `WebSite` JSON-LD;
   - `sitemap.xml` from `PUBLIC_PAGES`.
 
-  The share image is the app icon until M25b makes one per page.
+  The share image was the app icon until M25b made one per page.
 - **What "/" serves, decided in the Worker** (`worker/src/lib/home.ts`, `run_worker_first: ["/api/*", "/",
   "/landing"]`):
   - A request with Better Auth's session cookie gets the app shell, which opens the dashboard.
@@ -2575,6 +2575,63 @@ encryption, and demo data only in every screenshot, image and post.
       weights, and generic fund names, so no real fund is shown with invented returns or a score.
     - `scripts/blog-shots/figures.mjs` draws the XIRR spreadsheet figure.
     - All of them mark fields with `annotate.mjs`: a gold outline and a number that matches the step.
+
+**Owner's decisions (2026-12-02, M25b):**
+- **SEO tools:** install claude-seo's three prompt-only skills (`seo-geo`, `seo-schema`, `seo-sitemap`) as project
+  skills, and geo-audit-skill's `geo` CLI only (no skills), both from the commits reviewed in M25a.
+- **The maker's note is left out** for now; the section can come back when the owner writes it.
+- **Landing FAQ 11 (minors' folios) is dropped:** what the emailed statements do with them is unconfirmed.
+
+**As built (M25b):**
+- **The landing page** is `web/src/pages/landing.tsx` (words and demo figures in `web/src/lib/landing.ts`), built from
+  the approved design (`docs/design/M25_LANDING_SPEC.md`). One DOM for desktop and phone; below `md` the boxes come
+  off and the phone layouts take over (swipe rows, the timeline, the comparison switch, the FIRE result first).
+  - The demo family uses the dashboard's own member switch (`Segmented`); every figure is made up.
+  - The FIRE teaser is M27's calculator (`lib/fire.ts`) with four inputs and its default assumptions, which the
+    footnote states. The demo couple's line ("free in …, another ₹… a month makes it …") is worked out the same way.
+  - "From the blog" shows the three newest published posts; drafts never reach a build.
+  - Copy changes from the board: NSDL is no longer named as a statement source (statements issued by NSDL aren't read
+    yet, §20; a CDSL statement covers NSDL accounts); FAQ 2 gives the CDSL rule (PAN in capitals) and the CAMS/KFintech
+    rule (the password set on the form); 10 FAQs.
+  - Motion is CSS only (`index.css`): scroll reveal with `animation-timeline: view()`, the shield played once, swipe
+    cards that settle into focus on phones. Off with reduced motion. The hero text rises without fading, so it counts
+    as the largest paint.
+- **"/" is two documents.** The prerender writes `dist/landing.html` with `<div id="root" data-page="/">`. In the
+  browser, `/` renders the landing page only on that document and only if the app hasn't seen a session
+  (`root.tsx` `Home`); anywhere else `/` is the app. Links to `/` from public pages are full page loads, so the Worker
+  decides.
+- **Service worker:** `/` is no longer answered from the precache. It goes to the network (the Worker), with the app
+  shell as the offline fallback (`precacheFallback`). `landing.html` and `og/` aren't precached. Checked headless with
+  the service worker installed: reload `/` → landing page; `/fire` → wordmark → landing page; offline `/` → "You're
+  offline".
+- **Metadata:**
+  - Every public page has its own 1200 × 630 share image: `public/og/<page>.png` from `web/scripts/share-images.mjs`
+    (same look as the blog covers), with `og:image:width/height/alt` and `summary_large_image`. Posts keep their
+    covers.
+  - The landing page: title "PocketFolio: Family mutual fund and portfolio tracker for India" (M23's cluster C),
+    `SoftwareApplication` (free `Offer`, no rating: there are no real reviews) and `FAQPage` built from the same
+    `LANDING_FAQ` the page shows.
+  - `Organization` gained a description and the support address as its `contactPoint` (geo audit).
+  - `llms.txt` (`seo.ts` `llmsTxt`), from `PUBLIC_PAGES`. robots.txt also names `Claude-SearchBot` and `ClaudeBot`.
+  - The top image of `/blog` and of each post is preloaded from the head.
+- **Blog SEO pass:** the five posts' titles, descriptions and some headings were tuned to M23's search terms ("CAS",
+  "family portfolio tracker", "track … in one place"), slugs unchanged, facts and wording kept. Published 2026-12-02
+  (`draft: false`); covers redrawn for the new titles.
+- **Scores** (Lighthouse 13.6.0, local production build served with gzip, mobile unless marked; 2026-12-02):
+
+  | Page | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT |
+  |---|---|---|---|---|---|---|---|
+  | `/` | 100 | 100 | 100 | 100 | 0.90 s | 0 | 0–20 ms |
+  | `/` (desktop) | 100 | 100 | 100 | 100 | 0.61 s | 0 | 0 ms |
+  | `/fire` | 100 | 100 | 100 | 100 | 0.91 s | 0 | 61 ms |
+  | `/blog` | 93–94 | 100 | 100 | 100 | 3.1 s | 0 | 0 ms |
+  | each of the 5 posts | 93–94 | 100 | 100 | 100 | 3.0–3.2 s | ≤ 0.015 | 0 ms |
+  | `/privacy`, `/terms`, `/security` | 100 | 100 | 100 | 100 | 0.91 s | 0 | 0 ms |
+
+  The blog's LCP is its cover image (WebP, 1440 px wide, also on phones).
+- **Core Web Vitals budget for the landing page** (Lighthouse mobile, as above): LCP ≤ 2.5 s, CLS ≤ 0.05, TBT ≤ 200 ms,
+  JavaScript on first load ≤ 180 KB gzipped. Measured: LCP 0.90 s, CLS 0, TBT ≤ 20 ms, JS 163 KB gzipped (shared app
+  entry 93 KB, the landing chunk 8 KB). Re-measure from India on staging in M16.
 
 ### 21.3 FIRE calculator (D22, M27)
 - **Public `/fire`:** runs entirely in the browser; the inputs are never sent or stored. An SEO page.

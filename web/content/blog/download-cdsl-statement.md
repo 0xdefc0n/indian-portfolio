@@ -1,9 +1,9 @@
 ---
-title: How to download your CDSL statement for shares, ETFs and funds
-description: Download your CDSL statement with your PAN, BO ID and date of birth, open it with your PAN in capitals, and add it to PocketFolio for the family.
+title: How to download your CDSL CAS statement for shares, ETFs and funds
+description: Download your CDSL CAS with your PAN, BO ID and date of birth, open it with your PAN in capitals as the password, and add it to PocketFolio for the family.
 date: 2026-12-02
 updated: 2026-12-02
-draft: true
+draft: false
 tags: [statements, shares, getting-started]
 ---
 
@@ -11,7 +11,7 @@ You can download your CDSL statement from CDSL's website. You need your PAN (inc
 
 *Last checked: 2 December 2026.*
 
-## What is a CDSL statement?
+## What is the CDSL CAS?
 
 CDSL is one of India's two depositories (the companies that keep demat accounts). A demat account is where your shares are kept. The other depository is NSDL.
 
@@ -56,7 +56,7 @@ CDSL's FAQ says you can download the statements CDSL has already sent you. A mon
 
 For a parent, you'll need their PAN, BO ID and date of birth. If CDSL sends a code, it goes to their phone or email, so sit with them for this step.
 
-## What is the password?
+## What is the CDSL CAS password?
 
 The password is the PAN of the first holder (or the only holder) in capital letters, as CDSL's FAQ says. Type it like `ABCDE1234F`, not `abcde1234f`.
 

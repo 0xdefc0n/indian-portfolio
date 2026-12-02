@@ -1,7 +1,9 @@
 // Prerenders the public pages into dist/ after `vite build` and `vite build --ssr` (plan §21.2, M25a).
 //   - dist/<page>.html for each PUBLIC_PAGES entry: the page's HTML inside #root, plus its head tags.
 //   - dist/index.html (the app shell, served for every app route): marked noindex.
-//   - dist/robots.txt, dist/sitemap.xml and, once a post is published, dist/blog/feed.xml (M26).
+//   - dist/robots.txt, dist/sitemap.xml, dist/llms.txt (M25b) and, once a post is published, dist/blog/feed.xml (M26).
+//   - "/" is written to dist/landing.html, which the Worker serves on "/" to visitors without a session (M25b). Its
+//     #root carries data-page="/", so the browser renders the landing page there and the app everywhere else.
 //   - Unless SITE_ENV=production: every page noindex, robots.txt blocks everything, and _headers adds X-Robots-Tag.
 // Fails the build if a page renders without its <h1> or its head tags, so a broken prerender never ships.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
@@ -15,7 +17,7 @@ const indexable = process.env.SITE_ENV === "production"
 // React's production server build (smaller markup, no dev warnings); read when react-dom is first imported below.
 process.env.NODE_ENV ??= "production"
 
-const { render, headTags, PUBLIC_PAGES, robotsTxt, rssXml, sitemapXml } = await import(
+const { render, headTags, llmsTxt, PUBLIC_PAGES, robotsTxt, rssXml, sitemapXml } = await import(
   pathToFileURL(path.join(ssrOut, "entry-server.js")).href
 )
 
@@ -36,7 +38,8 @@ for (const page of PUBLIC_PAGES) {
   const body = await render(page.path)
   if (!body.includes(`>${reactText(page.h1)}</h1>`)) fail(`${page.path} rendered without its <h1> "${page.h1}"`)
   // A function, so a `$&` or `$1` in the page's text is never read as a replacement pattern.
-  const html = shell.replace(TITLE, () => headTags(page, { indexable })).replace(ROOT, () => `<div id="root">${body}</div>`)
+  const root = page.path === "/" ? '<div id="root" data-page="/">' : '<div id="root">'
+  const html = shell.replace(TITLE, () => headTags(page, { indexable })).replace(ROOT, () => `${root}${body}</div>`)
   await mkdir(path.dirname(path.join(dist, page.file)), { recursive: true })
   await writeFile(path.join(dist, page.file), html)
   console.log(`prerender: ${page.path} → dist/${page.file} (${(html.length / 1024).toFixed(1)} KB)`)
@@ -50,6 +53,7 @@ await writeFile(
 
 await writeFile(path.join(dist, "robots.txt"), robotsTxt({ indexable }))
 await writeFile(path.join(dist, "sitemap.xml"), sitemapXml())
+await writeFile(path.join(dist, "llms.txt"), llmsTxt())
 const feed = rssXml()
 if (feed) await writeFile(path.join(dist, "blog", "feed.xml"), feed)
 
