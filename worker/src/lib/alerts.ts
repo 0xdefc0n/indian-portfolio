@@ -4,7 +4,6 @@
 // See docs/OPERATIONS.md.
 // Privacy (§0.1): only the kind, counts, codes and error class names. Never IDs that could tie to a person, never
 // message text.
-import { consume } from './rate-limit'
 import { sendTelegram, telegramEnabled } from './telegram'
 
 export type AlertKind =
@@ -19,7 +18,7 @@ export type AlertKind =
 
 export type AlertFields = Record<string, string | number | boolean | null>
 
-type AlertEnv = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'> & { APP_URL: string }
+type AlertEnv = Pick<Env, 'ENGINE_POOL' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'> & { APP_URL: string }
 
 /** What each alert means, for the Telegram message. */
 const MEANING: Record<AlertKind, string> = {
@@ -37,13 +36,19 @@ const MEANING: Record<AlertKind, string> = {
 export const ALERT_EVERY_MS = 15 * 60_000
 const lastSent = new Map<AlertKind, number>() // this isolate's guard, so a burst never reaches D1 more than once
 
+/**
+ * One message per kind per window across every isolate and location: the gate is the EnginePool Durable Object, not
+ * D1, since D1 overloaded is itself an alert (a D1-based mute failed open and flooded the group in the load test).
+ * If the gate can't be reached, nothing is sent: the logs still have every occurrence.
+ */
 async function shouldNotify(env: AlertEnv, kind: AlertKind, now: number): Promise<boolean> {
   if (now - (lastSent.get(kind) ?? 0) < ALERT_EVERY_MS) return false
   lastSent.set(kind, now)
   try {
-    return (await consume(env.DB, env.BETTER_AUTH_SECRET, `alert:${kind}`, { window: ALERT_EVERY_MS / 1000, max: 1 }, now)).allowed
-  } catch {
-    return true // D1 is down (maybe the alert itself): the isolate guard is the only throttle left
+    return await env.ENGINE_POOL.getByName('pool').alertGate(kind, now, ALERT_EVERY_MS)
+  } catch (err) {
+    console.error('alert_gate_failed', (err as Error).name)
+    return false
   }
 }
 

@@ -173,8 +173,9 @@ describe('privacy', () => {
     expect(tables.results.map((t) => t.name)).toContain('manual_asset')
     for (const { name } of tables.results) {
       const rows = await env.DB.prepare(`SELECT * FROM "${name}"`).all()
-      // BLOBs come back as byte arrays, so a sealed column can't spell a number out by accident
-      const text = JSON.stringify(rows.results)
+      // BLOBs come back as byte arrays, so a sealed column can't spell a number out by accident. Better Auth's ISO
+      // timestamps are dropped first: "…:17.352Z" would otherwise contain the needle "7.35" by chance.
+      const text = JSON.stringify(rows.results).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, '')
       for (const n of needles) expect(text, `${name} holds ${n}`).not.toContain(n)
     }
     const row = await env.DB.prepare('SELECT * FROM manual_asset WHERE household_id = ?1 LIMIT 1').bind(h.householdId).first<Record<string, unknown>>()
