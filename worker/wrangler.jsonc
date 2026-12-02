@@ -13,7 +13,7 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // "/" picks the app or the landing page by the session cookie (src/lib/home.ts, plan §21.2).
-    "run_worker_first": ["/api/*", "/", "/landing"]
+    "run_worker_first": ["/api/*", "/", "/landing", "/index.html"]
   },
   "limits": { "cpu_ms": 30000 },
 

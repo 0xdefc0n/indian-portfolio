@@ -64,6 +64,16 @@ describe('GET /', () => {
     expect(await (await callWith(t.env, '/', { jar })).text()).toBe('LANDING')
   })
 
+  it('/index.html is always the app shell, also without a session (the service worker precaches it, M16)', async () => {
+    for (const jar of [new Jar(), (() => { const j = new Jar(); j.cookies.set('better-auth.session_token', 'abc.def'); return j })()]) {
+      const t = assetsEnv({ landing: true })
+      const res = await callWith(t.env, '/index.html?__WB_REVISION__=abc', { jar })
+      expect([res.status, await res.text()]).toEqual([200, 'APP SHELL'])
+      expect(t.asked).toEqual(['/'])
+      expect(t.sql).toEqual([])
+    }
+  })
+
   it('/landing redirects to /', async () => {
     const res = await callWith(env, LANDING_PATH, { jar: new Jar() })
     expect(res.status).toBe(301)
