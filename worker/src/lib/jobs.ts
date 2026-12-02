@@ -40,7 +40,8 @@ const IN_CHUNK = 90 // ids per `IN (…)`: under D1's 100 bound parameters
 
 export type JobStatus = 'queued' | 'parsing' | 'done' | 'failed' | 'expired'
 export type ParseMessage = { job_id: string }
-export type QueuedUpload = { id: string; position: number; eta_s: number }
+/** eta_measured: false at the start of a burst, when the app shows the position only (see pool-core Position). */
+export type QueuedUpload = { id: string; position: number; eta_s: number; eta_measured: boolean }
 
 /** pf-parse sends, through one object so tests can capture them instead of the real queue. */
 export const parseQueue = {
@@ -69,6 +70,7 @@ export type ParkInput = {
   ticket: number
   queuedAhead: number
   etaS: number
+  etaMeasured: boolean
 }
 
 /**
@@ -137,7 +139,7 @@ export async function parkUpload(t: Tenant, vault: Vault, p: ParkInput): Promise
   } catch (err) {
     console.error('parse_enqueue_failed', (err as Error).name) // the job is safe: tmp-sweep re-sends lost messages
   }
-  return { id, position: p.queuedAhead + 1, eta_s: p.etaS }
+  return { id, position: p.queuedAhead + 1, eta_s: p.etaS, eta_measured: p.etaMeasured }
 }
 
 // ─── Consumer (§10.1 D8) ────────────────────────────────────────────────────────────────────────────────────────
@@ -392,6 +394,7 @@ export type JobView = {
   /** 1 = next in line. Null unless queued. */
   position: number | null
   eta_s: number | null
+  eta_measured: boolean | null
   error_code: string | null
   statement_id: string | null
   created_at: number
@@ -409,6 +412,7 @@ async function withPositions(env: Env, rows: ViewRow[]): Promise<JobView[]> {
       status: r.status,
       position: p ? p.queued_ahead + 1 : null,
       eta_s: p ? p.eta_s : null,
+      eta_measured: p ? p.eta_measured : null,
       error_code: r.status === 'failed' || r.status === 'expired' ? (r.error_code ?? r.status) : null,
       statement_id: r.statement_id,
       created_at: r.created_at,

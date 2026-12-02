@@ -74,7 +74,7 @@ export const PARKED_FULL_RETRY_S = 60
 
 export type AcquireResult =
   | { ok: true; lease_id: string; name: string; expires_at: number; warm: boolean }
-  | { ok: false; code: 'busy'; queued_ahead: number; eta_s: number; ticket?: number }
+  | { ok: false; code: 'busy'; queued_ahead: number; eta_s: number; eta_measured: boolean; ticket?: number }
   | { ok: false; code: 'full'; retry_after: number }
 
 export interface AcquireOptions {
@@ -97,6 +97,11 @@ export interface Position {
   ticket: number
   queued_ahead: number
   eta_s: number
+  /**
+   * False while no queued job has had a slot in the last 2 minutes (the start of a burst): `eta_s` is then a guess
+   * that new uploads can overtake, and the app shows the position without a time (owner, 2026-12-02, M16).
+   */
+  eta_measured: boolean
 }
 
 export interface ReleaseInfo {
@@ -176,7 +181,7 @@ export class PoolCore {
       st.waiters[String(ticket)] = now + WAITER_TTL_MS
     }
     const ahead = this.ahead(st, ticket)
-    return { ok: false, code: 'busy', queued_ahead: ahead, eta_s: this.eta(cls, ahead, now), ...(ticket ? { ticket } : {}) }
+    return { ok: false, code: 'busy', queued_ahead: ahead, ...this.eta(cls, ahead, now), ...(ticket ? { ticket } : {}) }
   }
 
   /** Where these tickets stand now (for GET /api/jobs). Read-only: it doesn't renew or register a waiter. */
@@ -185,7 +190,7 @@ export class PoolCore {
     this.expire(st, now)
     return tickets.map((ticket) => {
       const ahead = this.ahead(st, ticket)
-      return { ticket, queued_ahead: ahead, eta_s: this.eta(cls, ahead, now) }
+      return { ticket, queued_ahead: ahead, ...this.eta(cls, ahead, now) }
     })
   }
 
@@ -247,17 +252,20 @@ export class PoolCore {
    * this formula alone was 13–40× too short). So when queued callers have been getting slots recently, the ETA is at
    * least `ahead` at that measured rate, plus one re-ask.
    */
-  private eta(cls: EngineClass, ahead: number, now: number): number {
+  private eta(cls: EngineClass, ahead: number, now: number): { eta_s: number; eta_measured: boolean } {
     const st = this.state[cls]
     const cap = Math.max(this.caps[cls], 1)
     const rounds = Math.floor(ahead / cap) + 1
     const fromSlots = (rounds * st.avgMs) / 1000
-    const d = st.drained ?? []
+    // Only samples from the last DRAIN_FRESH_MS: an older burst's would make the rate look far slower than it is
+    // (M16: samples 20 minutes apart gave a rate of 0.04/s and ETAs ~100× too long).
+    const d = (st.drained ?? []).filter((t) => now - t < DRAIN_FRESH_MS)
     // Only the parse queue (fast) is drained by waiting jobs; rebuilds' ETA isn't shown to anyone.
+    const measured = d.length >= 5
     let perSecond = cls === 'fast' ? DEFAULT_DRAIN_PER_S : 0
-    if (d.length >= 5 && now - d.at(-1)! < DRAIN_FRESH_MS) perSecond = (d.length - 1) / Math.max(1, (d.at(-1)! - d[0]!) / 1000)
+    if (measured) perSecond = (d.length - 1) / Math.max(1, (d.at(-1)! - d[0]!) / 1000)
     const fromDrain = perSecond > 0 ? (ahead + 1) / perSecond + REASK_S : 0
-    return Math.max(1, Math.ceil(Math.max(fromSlots, fromDrain)))
+    return { eta_s: Math.max(1, Math.ceil(Math.max(fromSlots, fromDrain))), eta_measured: measured }
   }
 
   /** Lowest-numbered free slot that is still warm, else the lowest-numbered free slot ("fill first"). */

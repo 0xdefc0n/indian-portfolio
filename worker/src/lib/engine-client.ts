@@ -3,7 +3,7 @@ import type { AcquireOptions, AcquireResult, EngineClass } from '../pool-core'
 import { decodeWant } from '../market/stocks'
 import { raiseAlert } from './alerts'
 
-export type Busy = { ok: false; code: 'busy'; queued_ahead: number; eta_s: number; ticket?: number }
+export type Busy = { ok: false; code: 'busy'; queued_ahead: number; eta_s: number; eta_measured?: boolean; ticket?: number }
 export type Full = { ok: false; code: 'full'; retry_after: number }
 export type Leased<T> = { ok: true; slot: string; value: T }
 /** A held engine slot (from acquireEngine). Pass it to parseOnLease or releaseLease exactly once. */

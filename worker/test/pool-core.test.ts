@@ -128,7 +128,7 @@ describe('busy, queue position and ETA', () => {
     leased(p.acquire({ cls: 'batch' }, T0))
     const b = busy(p.acquire({ cls: 'fast' }, T0))
     // slots: one 2 s round; drain: (0 + 1) / 6 per s + 5 s re-ask = 5.2 → 6 (M16: queued uploads wait for re-asks)
-    expect(b).toMatchObject({ code: 'busy', queued_ahead: 0, eta_s: 6 })
+    expect(b).toMatchObject({ code: 'busy', queued_ahead: 0, eta_s: 6, eta_measured: false })
     expect(b.ticket).toBeUndefined()
     expect(busy(p.acquire({ cls: 'batch' }, T0)).eta_s).toBe(5) // rebuilds: the slots only (5 s default)
   })
@@ -211,10 +211,26 @@ describe('ETA from the measured queue drain (M16)', () => {
     const late = busy(m.acquire({ cls: 'fast', wait: true }, now))
     expect(late.queued_ahead).toBe(30)
     // drain: 9 intervals over 2.25 s = 4 per second → (30 + 1) / 4 + 5 = 12.75 → 13 s (the slots alone said 2 s)
-    expect(late.eta_s).toBe(13)
+    expect(late).toMatchObject({ eta_s: 13, eta_measured: true })
     // Two minutes without a queued job getting a slot: the old rate no longer counts, the default does:
     // (30 + 1) / 6 + 5 = 10.2 → 11.
     expect(m.positions('fast', [late.ticket!], now + 2 * 60_000 + 1)[0]!.eta_s).toBe(11)
+  })
+
+  it('only recent samples count: an earlier burst does not drag the rate down', () => {
+    const m = pool({ fast: 60, batch: 1 })
+    const hold = Array.from({ length: 60 }, () => leased(m.acquire({ cls: 'fast' }, T0)))
+    const queued = Array.from({ length: 40 }, () => busy(m.acquire({ cls: 'fast', wait: true }, T0)))
+    // 5 queued jobs got slots 4 minutes ago (older than the 2-minute window, while waiters live 5), then 5 just now
+    const late = T0 + 4 * 60_000
+    for (let i = 0; i < 10; i++) {
+      const t = i < 5 ? T0 + (i + 1) * 250 : late + (i - 4) * 250
+      m.release(hold[i]!.lease_id, { duration_ms: 2000, ok: true }, t)
+      leased(m.acquire({ cls: 'fast', wait: true, ticket: queued[i]!.ticket }, t))
+    }
+    // Only the 5 recent samples: 4 intervals over 1 s = 4 per s. 30 ahead → (30 + 1) / 4 + 5 = 12.75 → 13 s
+    // (all 10 samples would give 9 / 240 s = 0.04 per s, an ETA of over 13 minutes).
+    expect(m.positions('fast', [queued[39]!.ticket!], late + 1500)[0]).toMatchObject({ queued_ahead: 29, eta_s: 13 })
   })
 })
 
@@ -237,8 +253,8 @@ describe('queued jobs keep their place (M8)', () => {
     const a = busy(p.acquire({ cls: 'batch', wait: true }, T0))
     const b = busy(p.acquire({ cls: 'batch', wait: true }, T0))
     expect(p.positions('batch', [a.ticket!, b.ticket!], T0 + 1)).toEqual([
-      { ticket: a.ticket, queued_ahead: 0, eta_s: 5 },
-      { ticket: b.ticket, queued_ahead: 1, eta_s: 10 },
+      { ticket: a.ticket, queued_ahead: 0, eta_s: 5, eta_measured: false },
+      { ticket: b.ticket, queued_ahead: 1, eta_s: 10, eta_measured: false },
     ])
     p.forget('batch', a.ticket!)
     expect(p.positions('batch', [b.ticket!], T0 + 2)[0]!.queued_ahead).toBe(0)

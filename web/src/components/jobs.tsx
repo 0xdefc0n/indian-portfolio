@@ -7,31 +7,19 @@ import { useLocation } from "wouter"
 
 import { Button } from "@/components/ui/button"
 import { type AddedStatement, api, type Job, jobMessage, SignedOut } from "@/lib/api"
-
-/** "less than a minute" / "about 3 min". */
-function etaLabel(s: number | null) {
-  if (s == null) return null
-  if (s < 60) return "less than a minute"
-  return `about ${Math.round(s / 60)} min`
-}
-
-function queueLine(job: Pick<Job, "status" | "position" | "eta_s">) {
-  if (job.status === "parsing") return "Reading statement…"
-  const ahead = Math.max(0, (job.position ?? 1) - 1)
-  return ["In queue", etaLabel(job.eta_s), ahead ? `${ahead} ahead of you` : "next in line"].filter(Boolean).join(" · ")
-}
+import { queueLine, type QueueView } from "@/lib/queue"
 
 /**
  * The dialog's queued state (`202`). Polls GET /api/jobs/:id following the server's Retry-After (§11), and reports
  * the outcome. Closing the dialog stops polling; the job carries on and shows in the Processing list.
  */
 export function QueuedUpload({ initial, onDone, onFailed, onCancelled }: {
-  initial: { id: string; position: number; eta_s: number }
+  initial: { id: string; position: number; eta_s: number; eta_measured?: boolean }
   onDone: (added: AddedStatement) => void
   onFailed: (message: string) => void
   onCancelled: () => void
 }) {
-  const [job, setJob] = useState<Pick<Job, "status" | "position" | "eta_s">>({ status: "queued", position: initial.position, eta_s: initial.eta_s })
+  const [job, setJob] = useState<QueueView>({ status: "queued", position: initial.position, eta_s: initial.eta_s, eta_measured: initial.eta_measured ?? false })
   const [cancelling, setCancelling] = useState(false)
   const [started] = useState(() => Date.now())
   const [now, setNow] = useState(started)
