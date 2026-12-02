@@ -2,15 +2,26 @@
 export type AppEnv = Env
 
 // An optional secret: without it the stocks view is off (M11). Not in `secrets.required`, so a deploy never fails on it.
+// Telegram (M16): alerts and incoming email go to the owner's group. Without the token nothing is sent there.
 declare global {
   interface Env {
     BHARATSTOCK_API_KEY?: string
     RAPIDAPI_KEY?: string // mfforecast on RapidAPI, the last stocks fallback (optional)
+    TELEGRAM_BOT_TOKEN?: string
+    TELEGRAM_CHAT_ID?: string
+    /** Incoming email (M16): a copy of every message goes here, an address verified in Email Routing. */
+    SUPPORT_FORWARD_TO?: string
+    /** Cloudflare Notifications webhook → Telegram (M16): the cf-webhook-auth secret. */
+    NOTIFY_WEBHOOK_SECRET?: string
   }
   namespace Cloudflare {
     interface Env {
       BHARATSTOCK_API_KEY?: string
       RAPIDAPI_KEY?: string // mfforecast on RapidAPI, the last stocks fallback (optional)
+      TELEGRAM_BOT_TOKEN?: string
+      TELEGRAM_CHAT_ID?: string
+      SUPPORT_FORWARD_TO?: string
+      NOTIFY_WEBHOOK_SECRET?: string
     }
   }
 }

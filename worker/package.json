@@ -16,7 +16,8 @@
     "better-auth": "^1.7.28",
     "disposable-email-domains-js": "^2.4.0",
     "hono": "^4.13.22",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "postal-mime": "^4.2.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.2",

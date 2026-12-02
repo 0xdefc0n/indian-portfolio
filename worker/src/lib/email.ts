@@ -183,7 +183,8 @@ export function inactivityEmail(job: InactivityEmailJob, appUrl: string): Outgoi
 
 // ─── Consumer ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-type ConsumerEnv = SinkEnv & { EMAIL: SendEmail; EMAIL_FROM: string; APP_URL: string }
+type ConsumerEnv = SinkEnv &
+  Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'> & { EMAIL: SendEmail; EMAIL_FROM: string; APP_URL: string }
 export const LOGIN_EXPIRY_MINUTES = 10
 
 export async function handleEmailBatch(batch: MessageBatch<EmailJob>, env: ConsumerEnv, sender?: EmailSender) {
@@ -212,12 +213,12 @@ export async function handleEmailBatch(batch: MessageBatch<EmailJob>, env: Consu
       const code = e instanceof EmailSendError ? e.code : errorCode(e)
       const d = dispositionFor(code, msg.attempts)
       if (d.action === 'ack') {
-        if (d.alert) raiseAlert('email_config', { code })
+        if (d.alert) await raiseAlert(env, 'email_config', { code })
         else console.error('email_dropped', code)
         msg.ack()
       } else {
         // E_DAILY_LIMIT_EXCEEDED is the alert signal (§7.3).
-        if (d.alert) raiseAlert('email_daily_limit', { code, attempts: msg.attempts })
+        if (d.alert) await raiseAlert(env, 'email_daily_limit', { code, attempts: msg.attempts })
         else console.error('email_retry', code, msg.attempts)
         msg.retry({ delaySeconds: d.delaySeconds })
       }

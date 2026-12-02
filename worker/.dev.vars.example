@@ -33,3 +33,11 @@ CLOUDFLARE_ACCOUNT_ID=       # owner
 
 # Local tests only (M3): password of a private test PDF in data/ or engine/tests/private/
 TEST_PDF_PASSWORD=
+
+# M16: Telegram alerts and incoming email (optional; without them nothing is sent to Telegram)
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+# A copy of every incoming @pocketfolio.in email (an address verified in Email Routing)
+SUPPORT_FORWARD_TO=
+# The cf-webhook-auth secret for Cloudflare Notifications → POST /api/hooks/cloudflare (openssl rand -hex 32)
+NOTIFY_WEBHOOK_SECRET=

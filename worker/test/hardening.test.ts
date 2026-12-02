@@ -109,11 +109,11 @@ describe('alerts', () => {
   const alerts = (spy: { mock: { calls: unknown[][] } }) =>
     spy.mock.calls.map((c) => c[0]).filter((x): x is object => typeof x === 'object' && x !== null && 'alert' in x)
 
-  it('the DLQ consumer acks every message and raises one alert per source queue, with counts only', () => {
+  it('the DLQ consumer acks every message and raises one alert per source queue, with counts only', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const bodies = [{ job_id: 'j1' }, { job_id: 'j2' }, { household_id: 'h' }, { kind: 'login', to: 'x@sink.pocketfolio.test' }, { type: 'stocks' }, 'junk']
     const msgs = bodies.map((body) => ({ body, ack: vi.fn<() => void>(), retry: vi.fn<() => void>() }))
-    handleDlqBatch({ queue: 'pf-dlq', messages: msgs } as unknown as MessageBatch<unknown>)
+    await handleDlqBatch({ queue: 'pf-dlq', messages: msgs } as unknown as MessageBatch<unknown>, env)
     for (const m of msgs) expect(m.ack).toHaveBeenCalledOnce()
     expect(alerts(errors)).toEqual([
       { alert: 'dlq', source: 'parse', count: 2 },
@@ -126,14 +126,14 @@ describe('alerts', () => {
     expect(dlqSource(null)).toBe('unknown')
   })
 
-  it('D1 "overloaded" is recognised and alerted with where it happened; other errors are not', () => {
+  it('D1 "overloaded" is recognised and alerted with where it happened; other errors are not', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const overloaded = new Error('D1_ERROR: D1 DB is overloaded. Too many requests queued.')
     expect(isD1Overloaded(overloaded)).toBe(true)
     expect(isD1Overloaded(new Error('D1_ERROR: no such table: x'))).toBe(false)
     expect(isD1Overloaded(new Error('the engine is overloaded'))).toBe(false)
-    expect(noteD1Error(overloaded, 'parse')).toBe(overloaded)
-    noteD1Error(new Error('D1_ERROR: UNIQUE constraint failed'), 'parse')
+    await noteD1Error(env, overloaded, 'parse')
+    await noteD1Error(env, new Error('D1_ERROR: UNIQUE constraint failed'), 'parse')
     expect(alerts(errors)).toEqual([{ alert: 'd1_overloaded', where: 'parse' }])
   })
 
