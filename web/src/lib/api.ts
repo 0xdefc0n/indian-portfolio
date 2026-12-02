@@ -249,7 +249,7 @@ export type AddedStatement = {
 }
 
 /** POST /api/statements, queued path (plan §10.1 D7): every check passed and the PDF waits for an engine slot. */
-export type QueuedUpload = { job: { id: string; position: number; eta_s: number } }
+export type QueuedUpload = { job: { id: string; position: number; eta_s: number; eta_measured?: boolean } }
 
 /** GET /api/jobs (plan §9.2). No PDF data, names or PANs: a finished job points at its statement. */
 export type JobStatus = "queued" | "parsing" | "done" | "failed" | "expired"
@@ -258,6 +258,8 @@ export type Job = {
   status: JobStatus
   position: number | null // 1 = next in line; only while queued
   eta_s: number | null
+  /** False at the start of a burst: eta_s is then a guess, so no time is shown (M16). */
+  eta_measured?: boolean | null
   error_code: string | null
   statement_id: string | null
   created_at: number

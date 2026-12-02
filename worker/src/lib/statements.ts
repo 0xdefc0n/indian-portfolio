@@ -150,6 +150,7 @@ export async function uploadStatement(
       ticket: slot.ticket!,
       queuedAhead: slot.queued_ahead,
       etaS: slot.eta_s,
+      etaMeasured: slot.eta_measured ?? false,
     })
     console.log('upload_queued', { kind: pre.kind, pages: pre.pages, position: job.position, ms: Date.now() - started, source: used?.source ?? 'none' })
     return { queued: job }

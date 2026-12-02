@@ -173,7 +173,7 @@ async function signup() {
   printStats('signup')
 }
 
-type UploadOutcome = { n: number; status: number; code: string | null; path: 'direct' | 'queued' | 'refused'; end: string; startedAt: number; doneAt: number; polls: number; etaS?: number }
+type UploadOutcome = { n: number; status: number; code: string | null; path: 'direct' | 'queued' | 'refused'; end: string; startedAt: number; doneAt: number; polls: number; etaS?: number; shown?: { at: number; eta: number } }
 
 /** Upload user n's statement; follow a queued job to its end. */
 async function uploadOne(u: User): Promise<UploadOutcome> {
@@ -189,12 +189,15 @@ async function uploadOne(u: User): Promise<UploadOutcome> {
   const id = (r.body?.job as { id?: string } | undefined)?.id
   const etaS = Number((r.body?.job as { eta_s?: number } | undefined)?.eta_s ?? Number.NaN) // the ETA shown on queueing (§16: ±50%)
   let polls = 0
+  let shown: { at: number; eta: number } | undefined
   for (const deadline = Date.now() + 30 * 60_000; Date.now() < deadline; ) {
     const j = await api(`/api/jobs/${id}`, { jar: u.jar })
     polls++
-    const job = j.body?.job as { status?: string; error_code?: string | null } | undefined
+    const job = j.body?.job as { status?: string; error_code?: string | null; eta_s?: number; eta_measured?: boolean } | undefined
+    // The first time the app would show (M16: only once measured), against what was really left.
+    if (!shown && job?.status === 'queued' && job.eta_measured && job.eta_s) shown = { at: Date.now(), eta: job.eta_s }
     if (job?.status === 'done' || job?.status === 'failed' || job?.status === 'expired') {
-      return { n: u.n, status: 202, code, path: 'queued', end: job.status === 'done' ? 'done' : `${job.status}:${job.error_code ?? ''}`, startedAt, doneAt: Date.now(), polls, etaS }
+      return { n: u.n, status: 202, code, path: 'queued', end: job.status === 'done' ? 'done' : `${job.status}:${job.error_code ?? ''}`, startedAt, doneAt: Date.now(), polls, etaS, shown }
     }
     const after = Number(j.headers.get('retry-after') ?? 5)
     await sleep(Math.max(1, Math.min(30, after)) * 1000)
@@ -264,8 +267,12 @@ async function burst(timed: boolean) {
     const ratios = queued.filter((o) => o.end === 'done' && o.etaS && o.etaS > 0).map((o) => (o.doneAt - o.startedAt) / 1000 / o.etaS!)
     if (ratios.length) {
       const within = ratios.filter((x) => x >= 0.5 && x <= 1.5).length
-      console.log(`  ETA (actual ÷ shown): p10 ${pct(ratios, 10).toFixed(2)}, p50 ${pct(ratios, 50).toFixed(2)}, p90 ${pct(ratios, 90).toFixed(2)}; within ±50%: ${within}/${ratios.length}`)
+      console.log(`  ETA on queueing (actual ÷ eta_s, not shown unless measured): p10 ${pct(ratios, 10).toFixed(2)}, p50 ${pct(ratios, 50).toFixed(2)}, p90 ${pct(ratios, 90).toFixed(2)}; within ±50%: ${within}/${ratios.length}`)
     }
+    // What users see: the first measured ETA, against the time that was really left then.
+    const seen = queued.filter((o) => o.end === 'done' && o.shown).map((o) => (o.doneAt - o.shown!.at) / 1000 / o.shown!.eta)
+    const within = seen.filter((x) => x >= 0.5 && x <= 1.5).length
+    console.log(`  ETA shown (first measured, actual left ÷ shown): ${seen.length}/${queued.length} jobs saw a time; p10 ${pct(seen, 10).toFixed(2)}, p50 ${pct(seen, 50).toFixed(2)}, p90 ${pct(seen, 90).toFixed(2)}; within ±50%: ${within}/${seen.length}`)
   }
   console.log(`  peaks ${JSON.stringify(s.peaks)}`)
   const last = s.last() as { jobs?: Record<string, number>; parked?: number } | null

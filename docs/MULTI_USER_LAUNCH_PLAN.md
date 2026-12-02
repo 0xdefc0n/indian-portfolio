@@ -273,6 +273,42 @@ household (§10.3).
 same burst drains in **~10 min**: 21k vCPU-s ÷ 600 s ≈ 35 vCPU, for example 30 `EngineFast` (`standard-2`)
 plus 20 `EngineBatch` (`basic`), at the same CPU cost. The starting caps of 60 + 60 leave headroom for longer statements. Pool caps are config values (§15.1), not code.
 
+**✅ Measured on staging (M16, 2026-12-02/03).** Synthetic users (`@sink.pocketfolio.test`) and a synthetic CDSL eCAS
+(`worker/scripts/loadtest/cdsl-fixture.ts`: fake PAN and holder, public fund ISINs) through the real engine;
+`worker/scripts/load-test.ts`. Traffic came from one machine in Europe; staging's D1 is in APAC (~200 ms a query from
+there), so the D1 numbers are pessimistic for users in India.
+
+| Test | Result |
+|---|---|
+| **Burst** 2,000 uploads in 2 min (§16) | 1,980/1,980 new uploads `done`, all on the direct path (p50 2.7 s, p95 3.7 s, max 11 s); 0 5xx, 0 timeouts; `tmp/` empty. Peak 41 `EngineFast` and 31 `EngineBatch` instances. Containers **$0.09** |
+| Overflow: 3,000 uploads in 1 min | 2,760 direct, 239 through the queue, all `done` (queued: p50 62 s, max 74 s); 60/60 `EngineFast` busy, 238 PDFs parked, `tmp/` empty after; 0 5xx. **$0.11** |
+| **Nightly** prebuild, 5,000 households, 30-min spread | 4,999/4,999 rebuilt (first after 12 s, last after 1,821 s: keeps pace with the spread), 0 failed; ≤ 16 builds at once, ~1 s each, ≤ 19 `EngineBatch` instances. **$0.08**, so ~$2.4/month for 5,000 nightly households |
+| **Polling** as the SPA polls (backoff 2 → 15 s, `Retry-After`, stop when ready), 2,000 clients | 0 × 429 (per-user and IP limits never hit). Stress variants below |
+| ETA (§16: ±50%) | See below: fixed twice, final check in the M16 notes |
+
+**Findings, and what was changed:**
+- *Engine restarts on `basic`:* the engine's uvicorn restarts every 200 requests; on a ¼-vCPU `EngineBatch` that outlasted
+  3 × 1 s of connect retries, so ~1 build in 300 failed once (`engine_5xx`) and was rebuilt by the queue retry. Retries
+  now wait 1–5 s (15 s in all).
+- *Queued uploads drained slowly:* Queues kept the `pf-parse` consumer at concurrency 1 with one message per call, so
+  328 queued jobs drained at ~4/s while engine slots sat free, and waited 13–40× the ETA they were shown. Now
+  `max_batch_size` 10 with the messages of a batch in parallel (drain ~6.6/s, queued p50 44 s), and the ETA uses the
+  measured drain rate (a calibrated 6/s until one is measured).
+- *D1 is the limit for status polling:* 2,000 clients polling every 2 s non-stop (~400 requests/s, harsher than the
+  SPA) got 41% `d1_overloaded` 500s, while D1's own time per query was 0.13 ms (p50): the limit is queries in flight,
+  which the ~200 ms Europe → APAC trip multiplies. 1,000 clients (155/s) had 0 errors. Worst case, all 5,000
+  dashboards due at once with 2,000 people waiting: rebuilds drained at ~8/s (engine slots ~24/60 busy; D1 was the
+  bottleneck), 6.5% of polls got 500, nothing failed for good. **Owner (2026-12-02): record it, fix later:** re-measure
+  from India before launch, and add D1 read replicas (Sessions API) for `/api/portfolio/status` and `/api/jobs` if
+  needed (M17 checklist).
+- *Alerts:* a D1-based mute failed open while D1 was overloaded and flooded the Telegram group; the mute is now held by
+  the EnginePool Durable Object.
+- **Pool caps and queue concurrency (§15.1):** kept at 60 `EngineFast` + 60 `EngineBatch` (the 3,000-in-a-minute
+  overflow used all 60 fast slots; batch never passed 37) and `max_concurrency` 60; `pf-parse` now batches 10.
+- **10,000-user burst (extrapolated):** 20k parses in 10 min is ~33/s; the direct path took ~45/s here (1,000 in 15 s:
+  672 direct), so most go direct and the rest queue; containers ≈ $1 (20k × ~$0.05 per 1,000 measured here; real
+  statements are bigger than the synthetic one, so allow ×2–3), in line with the estimate above.
+
 ### 3.6 Steady-state cost model: what actually drives the bill 🧪
 - **Prices:** CPU $0.072 per vCPU-hour, only while working. Memory $0.009 per GiB-hour and disk $0.00025 per GB-hour,
   **for every second an instance is awake**.
@@ -1664,6 +1700,12 @@ Edge cases:
 
 Show the limits in Settings, using the existing UI style. Return 429 with a friendly `message` and a `retry_after`.
 
+✅ M16, as built: the API limits are the Rate Limiting bindings `RL_IP` (before every `/api` route, keyed by
+CF-Connecting-IP) and `RL_USER` (in `requireSession`), both answering `429 too_many_requests` with `Retry-After: 30`.
+On staging the email-sink key lifts the per-IP limits, including the sign-in ones, for the load test; production has no
+sink key. Settings → **Fair use** shows uploads today and this month, members, assets added by hand and data downloads
+against their limits (`GET /api/usage`).
+
 ✅ M6: `src/lib/quota.ts` `takeQuota(env, specs)` takes one unit from several counters all-or-nothing in one D1 batch.
 At the limit the UPSERT writes NULL into the NOT NULL `count`, which fails the statement and rolls the batch back, so
 there's no read-then-write race (tested: 30 parallel takes at a limit of 20 give exactly 20). Windows are IST hours,
@@ -2032,7 +2074,8 @@ the PocketFolio icon, `Panel` surface and ring, `lucide-react` icons, and the pr
   - Load: about 2 calls per job. A 20k-parse burst over 10 min is ~70 calls a second, well under the ~1,000/s
     per-object soft limit.
   - Single-threaded by design, so slot counts are exact, unlike the approximate Rate Limiting binding.
-  - ⚠️ VERIFY: if a single pool object ever becomes hot, shard by class (`pool-fast`, `pool-batch`).
+  - ✅ M16 load tests: one `pool` object held 60 busy slots, ~350 waiters and stats polling with no errors or slowdowns,
+    so no sharding (by class: `pool-fast`, `pool-batch`) is needed yet. It also holds the global alert mute (M16).
 - **Parser changes:**
   - BytesIO support (§3.2).
   - Remove `parse_and_store` file writes; return dicts.
@@ -2357,7 +2400,12 @@ a commit/PR.
   - legal review, including the PDF-handling text (§12)
   - Cloudflare usage alerts (container GiB-hours, D1 rows read, R2 Class A)
   - error alerts on DLQ messages, engine 5xx, D1 "overloaded", and any `queued` parse job older than 1 h (means the queue is stuck)
-  - pool caps and queue `max_concurrency` set from the load-test results
+  - pool caps and queue `max_concurrency` set from the load-test results (✅ M16: 60 + 60, `pf-parse` batches of 10)
+  - from M16: re-measure status polling and rebuild bursts from India; add D1 read replicas (Sessions API) for
+    `/api/portfolio/status` and `/api/jobs` if D1 still reports "overloaded" (§3.5)
+  - from M16: alerts and incoming email go to Telegram (docs/OPERATIONS.md). For production: set the four Telegram
+    secrets on `pocketfolio`, point Email Routing's catch-all at `pocketfolio`, add the webhook destination and the
+    usage alerts in Cloudflare Notifications, and name Telegram in the privacy notice as a processor of support email
 - **Accept:** everything in §16 is green, and the launch checklist is done.
 
 ### Phase 7: AMC disclosure scraper (before launch)
@@ -2394,6 +2442,9 @@ get a nightly rebuild; parse ~1.5 vCPU-s on average; build ~0.5 vCPU-s.
 - **A 10,000-user burst costs ≈ $0.65–2 extra** (§3.5).
 - The container estimate is still the least certain. Measure it in the Phase 6 load test and the first month, with
   Cloudflare's usage dashboard.
+- ✅ **M16 measured on staging** (§3.5): containers $0.09 for 2,000 uploads with their builds, $0.08 for a 5,000-household
+  nightly rebuild (~$2.4/month). The awake memory is most of it (CPU 0.1–0.3 vCPU-s per job on the synthetic
+  statement), as §3.6 expected.
 - **M31 replaces these estimates** with measured cost per user per year (1k / 10k / 100k users), after the M16 load
   test, and adds the AI analysis cost (§21.8) and pricing options (`docs/research/COST_AND_PRICING.md`).
 

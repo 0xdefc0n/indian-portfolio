@@ -178,8 +178,9 @@ describe('POST /api/statements with no free engine slot (§16 "Queued upload")',
 
     // GET /api/jobs/:id: still in line, with an ETA, and a server-set Retry-After of 2–10 s.
     const res = await call(`/api/jobs/${b.id}`, { jar: h.jar })
-    const view = (await res.json<{ job: { status: string; position: number; eta_s: number } }>()).job
-    expect(view).toMatchObject({ status: 'queued', position: b.position })
+    const view = (await res.json<{ job: { status: string; position: number; eta_s: number; eta_measured: boolean } }>()).job
+    // No queued job has had a slot yet: the ETA is only a guess, so the app shows the position without a time (M16).
+    expect(view).toMatchObject({ status: 'queued', position: b.position, eta_measured: false })
     expect(view.eta_s).toBeGreaterThan(0)
     const after = Number(res.headers.get('retry-after'))
     expect(after >= 2 && after <= 10).toBe(true)
@@ -333,7 +334,7 @@ describe('Limits on parking (§11)', () => {
     const bytes = statementPdf(cdslPages())
     const err = await parkUpload(h.tenant, await h.tenant.vault(), {
       bytes, contentHash: await contentHash(env, bytes), kind: 'CDSL', source: 'none', typedPassword: null, pendingPanHmac: null,
-      prePanHmac: null, memberId: null, ticket: 1, queuedAhead: 0, etaS: 2,
+      prePanHmac: null, memberId: null, ticket: 1, queuedAhead: 0, etaS: 2, etaMeasured: false,
     }).catch((e: unknown) => e)
     expect(err).toMatchObject({ status: 429, code: 'jobs_limit' })
     expect(await tmpKeys(h)).toEqual([])
