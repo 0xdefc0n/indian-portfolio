@@ -30,7 +30,7 @@ Without the bot token or chat id nothing goes to Telegram, and every alert is st
   backed up by the owner outside this machine; losing the KEK makes every household unreadable.**
 - **Alerts** go to the same Telegram group as staging; each alert names its host (`pocketfolio.in` or
   `staging.pocketfolio.in`).
-- **BharatStock:** one key for both Workers (50 calls a day in all): `BHARATSTOCK_DAILY_LIMIT` is 40 in production
+- **BharatStock:** one key for both Workers (60 calls a day in all, per BharatStock's docs): `BHARATSTOCK_DAILY_LIMIT` is 50 in production
   and 10 on staging.
 - **Deploy:** GitHub → Actions → "Deploy production" → Run workflow on `main`. The `production` environment requires
   the owner's approval and allows only `main`. The job builds the web app with `SITE_ENV=production` (the only

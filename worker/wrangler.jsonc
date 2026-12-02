@@ -140,7 +140,7 @@
         "ENGINE_BATCH_MAX": "60",
         "TMP_MAX_OBJECTS": "50000",
         "EMAIL_FROM": "login@pocketfolio.in",
-        // One BharatStock key serves both Workers (50 calls a day in all): production 40, staging 10 (M17).
+        // One BharatStock key serves both Workers (60 calls a day in all, per BharatStock's docs): production 50, staging 10 (M17).
         "BHARATSTOCK_DAILY_LIMIT": "10",
         "AMC_SCRAPERS": "all"
       },
@@ -198,7 +198,7 @@
         "ENGINE_BATCH_MAX": "60",
         "TMP_MAX_OBJECTS": "50000",
         "EMAIL_FROM": "login@pocketfolio.in",
-        "BHARATSTOCK_DAILY_LIMIT": "40",
+        "BHARATSTOCK_DAILY_LIMIT": "50",
         // On: the owner accepted the AMCs' terms-of-use risk (several say non-commercial use only), 2026-11-27 (M18).
         "AMC_SCRAPERS": "all"
       },

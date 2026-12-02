@@ -2201,7 +2201,7 @@ integration accept. Switch only if a later wrangler requires `exports`.
 | `BHARATSTOCK_API_KEY` | stocks fallback (§10.3.1) |
 | ~~`R2_MARKET_READONLY_ACCESS_KEY_ID`, `…_SECRET`~~ | not used (M10): the engine reads `market/nav/*` through `MarketGateway` (§10.2) |
 
-Plain vars: `APP_URL`, `BHARATSTOCK_DAILY_LIMIT` (the key allows 50 calls a day across both Workers: production 40,
+Plain vars: `APP_URL`, `BHARATSTOCK_DAILY_LIMIT` (the key allows 60 calls a day across both Workers, per BharatStock's docs: production 50,
 staging 10, M17), `TURNSTILE_SITE_KEY`. Email needs no secret: it uses the
 `send_email` binding (D5).
 
