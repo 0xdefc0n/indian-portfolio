@@ -140,7 +140,8 @@
         "ENGINE_BATCH_MAX": "60",
         "TMP_MAX_OBJECTS": "50000",
         "EMAIL_FROM": "login@pocketfolio.in",
-        "BHARATSTOCK_DAILY_LIMIT": "50",
+        // One BharatStock key serves both Workers (60 calls a day in all, per BharatStock's docs): production 50, staging 10 (M17).
+        "BHARATSTOCK_DAILY_LIMIT": "10",
         "AMC_SCRAPERS": "all"
       },
       "secrets": { "required": ["ENGINE_SHARED_SECRET", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "TURNSTILE_SECRET", "DATA_KEK_V1", "PAN_PEPPER", "EMAIL_SINK_KEY"] },
@@ -158,16 +159,17 @@
       }
     },
 
-    // pocketfolio.in. Deployed only by the manual "Deploy production" workflow. The IDs, the Turnstile site key and
-    // the secrets are filled in by M17, which creates these resources; until then a production deploy fails on purpose.
+    // pocketfolio.in. Deployed only by the manual "Deploy production" workflow, after the owner's approval.
+    // Resources created in M17 (2026-12-03): both D1s (apac), R2 + lifecycle rule "tmp-expire-1d" (tmp/ → 1 day),
+    // 5 queues, Turnstile widget "pocketfolio-production". Secrets come from the PROD_* entries in .dev.vars.
     "production": {
       "name": "pocketfolio",
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "pocketfolio.in", "custom_domain": true }],
       "d1_databases": [
-        { "binding": "DB", "database_name": "pocketfolio-app", "database_id": "created-in-M17", "migrations_dir": "migrations/app" },
-        { "binding": "MARKET", "database_name": "pocketfolio-market", "database_id": "created-in-M17", "migrations_dir": "migrations/market" }
+        { "binding": "DB", "database_name": "pocketfolio-app", "database_id": "56def94e-2ce3-4363-ba89-454cf16e18da", "migrations_dir": "migrations/app" },
+        { "binding": "MARKET", "database_name": "pocketfolio-market", "database_id": "74903dd2-caf6-48a8-8505-d5ffb610ec41", "migrations_dir": "migrations/market" }
       ],
       "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "pocketfolio-data" }],
       "queues": {
@@ -191,7 +193,7 @@
       ],
       "vars": {
         "APP_URL": "https://pocketfolio.in",
-        "TURNSTILE_SITE_KEY": "created-in-M17",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGdQ7JdRb_XAeMQX",
         "ENGINE_FAST_MAX": "60",
         "ENGINE_BATCH_MAX": "60",
         "TMP_MAX_OBJECTS": "50000",

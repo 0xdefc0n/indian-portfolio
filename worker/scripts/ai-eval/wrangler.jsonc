@@ -1,0 +1,3 @@
+// M31 AI cost study: a local-only Worker that calls Workers AI through its binding (wrangler dev runs the model
+// remotely on the account; the API token has no Workers AI REST permission). Never deployed.
+{ "name": "pf-ai-eval", "main": "worker.ts", "compatibility_date": "2026-11-01", "ai": { "binding": "AI" } }

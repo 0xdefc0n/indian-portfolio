@@ -1,7 +1,7 @@
 name: Deploy production
 
-# Manual only (plan §15.3). Add required reviewers to the "production" environment in the repo settings so a run
-# waits for the owner's approval. Fails until M17 creates the production resources (wrangler.jsonc env.production).
+# Manual only (plan §15.3). The "production" environment has the owner as required reviewer and allows only main,
+# so a run waits for the owner's approval. Production resources were created in M17 (wrangler.jsonc env.production).
 on:
   workflow_dispatch:
 
@@ -45,10 +45,18 @@ jobs:
         working-directory: worker
       - run: npx wrangler deploy --env production
         working-directory: worker
+      # Production has no workers.dev URL (it would be an unprotected, indexable copy). The zone's Bot Fight Mode may
+      # challenge GitHub's runners (403 with cf-mitigated, M4): that is a warning, not a failure, and the health check
+      # is then run from the owner's machine (M17). Any other answer is retried for up to ~5 min.
       - name: Smoke test /api/health
         run: |
           for i in $(seq 1 30); do
-            body=$(curl -fsS --max-time 60 https://pocketfolio.in/api/health) && echo "$body" | grep -q '"ok":true' && { echo "$body"; exit 0; }
+            code=$(curl -sS --max-time 60 -D headers.txt -o body.json -w '%{http_code}' https://pocketfolio.in/api/health || echo 000)
+            if [ "$code" = 200 ] && grep -q '"ok":true' body.json; then cat body.json; echo; exit 0; fi
+            if [ "$code" = 403 ] && grep -qi '^cf-mitigated:' headers.txt; then
+              echo "::warning::Bot protection challenged the runner; check https://pocketfolio.in/api/health from a browser"; exit 0
+            fi
+            echo "try $i: HTTP $code"
             sleep 10
           done
           echo "production /api/health did not come up"; exit 1

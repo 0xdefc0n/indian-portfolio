@@ -17,6 +17,31 @@ Secrets, all in the git-ignored `worker/.dev.vars` and set on each Worker with `
 
 Without the bot token or chat id nothing goes to Telegram, and every alert is still in the logs.
 
+## Production (M17)
+
+`pocketfolio.in` is the Worker `pocketfolio` (`wrangler.jsonc` → `env.production`). Created 2026-12-03:
+- D1 `pocketfolio-app` and `pocketfolio-market` (location `apac`), R2 `pocketfolio-data` with the lifecycle rule
+  `tmp-expire-1d` (`tmp/` → 1 day), queues `pf-parse`, `pf-rebuild`, `pf-market`, `pf-email`, `pf-dlq`, the Turnstile
+  widget `pocketfolio-production` (domain `pocketfolio.in`) and the Google client "PocketFolio production".
+- **Secrets** on `pocketfolio`, from the `PROD_*` entries in the git-ignored `worker/.dev.vars` (generated there, never
+  printed): `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`/`_SECRET`, `TURNSTILE_SECRET`, `DATA_KEK_V1`, `PAN_PEPPER`,
+  `ENGINE_SHARED_SECRET`, `NOTIFY_WEBHOOK_SECRET`. Shared with staging: `BHARATSTOCK_API_KEY`, the Telegram pair and
+  `SUPPORT_FORWARD_TO`. **No `EMAIL_SINK_KEY`**: production has no test sink. **`DATA_KEK_V1` and `PAN_PEPPER` are
+  backed up by the owner outside this machine; losing the KEK makes every household unreadable.**
+- **Alerts** go to the same Telegram group as staging; each alert names its host (`pocketfolio.in` or
+  `staging.pocketfolio.in`).
+- **BharatStock:** one key for both Workers (60 calls a day in all, per BharatStock's docs): `BHARATSTOCK_DAILY_LIMIT` is 50 in production
+  and 10 on staging.
+- **Deploy:** GitHub → Actions → "Deploy production" → Run workflow on `main`. The `production` environment requires
+  the owner's approval and allows only `main`. The job builds the web app with `SITE_ENV=production` (the only
+  indexable build), migrates both D1s and deploys. Its health check may be challenged by Bot Fight Mode (a warning,
+  not a failure); then check `https://pocketfolio.in/api/health` from a browser.
+- **No workers.dev URL** for production: it would be a copy outside the zone's protections and could be indexed.
+- **From India, the zone is served from Marseille** (cf-ray `MRS`, 2026-12-03), while Cloudflare's own site answers
+  from Mumbai: the zone's plan routes Indian visitors through Europe. Each D1 query is then a round trip to `apac`.
+  This is the path M16's load tests measured, so its polling limit (~400 status polls/s before D1 reports
+  "overloaded") holds for Indian users too.
+
 ## Alerts
 
 Each problem writes one structured log line with an `alert` field (`worker/src/lib/alerts.ts`), which Workers Logs
@@ -41,12 +66,17 @@ None of these lines carry IDs, addresses or statement data (plan §0.1).
 Cloudflare Notifications can call a webhook. `POST /api/hooks/cloudflare` checks the `cf-webhook-auth` secret and
 posts the notification's name and text to the group. Anything without the secret gets a 404.
 
-Set up (dashboard → Notifications, or the API with a token that has Notifications: Edit):
-1. **Destinations → Webhooks → Create:** URL `https://<app host>/api/hooks/cloudflare`, secret =
-   `NOTIFY_WEBHOOK_SECRET`.
-2. **Billing Usage Alert,** one per product, at about 80% of what's included each month: container GiB-hours, D1 rows
-   read, R2 Class A operations. Delivery: the webhook.
-3. **Billing Budget Alert:** add the webhook to the existing policy.
+Set up on staging (owner, 2026-12-03; dashboard → account → Manage Account → Notifications, not Cloudflare One):
+- **Destination:** webhook "PocketFolio Telegram (staging)", URL `https://staging.pocketfolio.in/api/hooks/cloudflare`,
+  secret = `NOTIFY_WEBHOOK_SECRET`.
+- **Billing Usage Alerts** to that webhook, at ~80% of what Workers Paid includes each month: D1 rows read 20 billion,
+  D1 rows written 40 million, Workers standard requests 8 million, Workers standard CPU 24 million ms, Durable Objects
+  requests 800,000, R2 Class A operations 800,000, R2 storage 8 GB.
+- **Containers have no usage alert** in Cloudflare (not in the product list). The Billing Budget Alert (total spend)
+  is the only spend alarm for them, and it stays email-only (owner's choice).
+- **Production (M17):** a second destination, webhook "PocketFolio Telegram (production)", URL
+  `https://pocketfolio.in/api/hooks/cloudflare`, secret = `PROD_NOTIFY_WEBHOOK_SECRET` from `worker/.dev.vars`; the
+  usage alerts above point to it (they're account-wide, so one set is enough).
 
 ## Incoming email → Telegram
 
@@ -65,8 +95,8 @@ The logs carry sizes, counts and outcomes only, never an address, subject or bod
 
 Set up (dashboard → the `pocketfolio.in` zone → Email → Email Routing):
 1. **Destination addresses → Add** the `SUPPORT_FORWARD_TO` address and click the link in the verification email.
-2. **Routing rules → Catch-all address → Edit:** action "Send to a Worker", Worker `pocketfolio-staging` (until M17,
-   then `pocketfolio`). Turn it on. Remove or point here any custom rule (for example `support@`) that forwards
+2. **Routing rules → Catch-all address → Edit:** action "Send to a Worker", Worker `pocketfolio` (production, from
+   M17; it was `pocketfolio-staging` before). Turn it on. Remove or point here any custom rule (for example `support@`) that forwards
    elsewhere today, since custom rules win over the catch-all.
 3. Send a test email to `support@pocketfolio.in` and check the group and the inbox.
 
