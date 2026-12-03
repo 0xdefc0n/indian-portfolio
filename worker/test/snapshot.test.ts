@@ -214,7 +214,8 @@ describe('pf-rebuild consumer', () => {
     expect(req.market.isin_to_code).toEqual({ INF000C03033: '777001' })
     expect(req.market.refresh).toEqual(['777001'])
     expect(req.format).toBe('gzip')
-    expect(r.requeue).toMatchObject({ delay: 120, msg: { force: true, followups: 1 } })
+    // History still loading: the first follow-up comes after 15 s, not 2 minutes (M17).
+    expect(r.requeue).toMatchObject({ delay: 15, msg: { force: true, followups: 1 } })
     // The backfill finishes: the follow-up builds once more (same inputs, forced) and stops following up.
     await env.MARKET.prepare(`UPDATE nav_backfill SET status = 'done' WHERE amfi_code = 777001`).run()
     const again = await runRebuild(env, r.requeue!.msg)

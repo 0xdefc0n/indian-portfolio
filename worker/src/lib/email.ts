@@ -133,8 +133,8 @@ const para = (html: string, size = 15) => `<tr><td style="padding-top:16px;font-
 /** The card every email uses: wordmark, title, then the rows given. */
 function layout(title: string, rows: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"></head>
-<body style="margin:0;padding:32px 16px;background:${C.paper};font-family:${SANS};color:${C.ink};-webkit-font-smoothing:antialiased">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.paper}"><tr><td align="center">
+<body style="margin:0;padding:0;background:${C.paper};font-family:${SANS};color:${C.ink};-webkit-font-smoothing:antialiased">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.paper}"><tr><td align="center" style="padding:40px 16px 48px;font-family:${SANS};color:${C.ink}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px">
 <tr><td style="padding:0 4px 18px">${wordmark}</td></tr>
 <tr><td style="background:${C.card};border:1px solid ${C.line};border-radius:24px;overflow:hidden">

@@ -379,59 +379,75 @@ export async function runRepair(env: Env, date: Ymd, opts: { now?: number } & Fe
 
 // ─── pf-market consumer ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** Messages run one after another, so max_concurrency 4 keeps mfapi and AMFI at ≤ 4 requests at a time. */
+/**
+ * NAV backfills in one batch run this many at a time (M17: an upload's 13 new funds took ~21 s one by one, ~1.6 s
+ * each). With pf-market's max_concurrency 4 that is at most 16 requests to mfapi at once, and only while backfills
+ * are queued; an upload's funds usually arrive in one or two batches.
+ */
+export const BACKFILL_PARALLEL = 4
+
+/** Backfills first, BACKFILL_PARALLEL at a time (each touches only its own scheme); every other job one after another. */
 export async function handleMarketBatch(batch: MessageBatch<MarketMessage>, env: Env): Promise<void> {
-  for (const msg of batch.messages) {
-    const body = msg.body
-    try {
-      if (body?.type === 'backfill' && Number.isSafeInteger(body.code) && body.code > 0) {
-        const out = await runBackfill(env, body.code, validYmd(body.from))
-        if (out.status === 'done' && REF_CODES.includes(body.code)) await refreshMetals(env)
-      } else if (body?.type === 'series' && Array.isArray(body.codes)) {
-        await writeSeries(env, body.codes.filter((c) => Number.isSafeInteger(c) && c > 0).slice(0, SERIES_CODES_PER_MESSAGE))
-      } else if (body?.type === 'prices' && Array.isArray(body.isins)) {
-        await runPrices(env, body.isins.filter((i): i is string => typeof i === 'string'))
-      } else if (body?.type === 'indices') {
-        await runIndices(env)
-        await planScores(env, Date.now(), (msgs) => marketQueue.sendBatch(env, msgs))
-      } else if (body?.type === 'scores' && Array.isArray(body.keys)) {
-        await runScores(env, body.keys.filter((k): k is string => typeof k === 'string'))
-      } else if (body?.type === 'corp' && ISO_DAY.test(String(body.from)) && ISO_DAY.test(String(body.to))) {
-        await runCorp(env, body.from, body.to)
-      } else if (body?.type === 'symbols') {
-        await runSymbols(env)
-      } else if (body?.type === 'repair' && validYmd(body.date)) {
-        await runRepair(env, body.date)
-      } else if (body?.type === 'amc') {
-        // Busy: another run is going (it re-sends for what it didn't reach). EngineBusy: no batch slot, try later.
-        const res = await runAmc(env).catch((err) => {
-          if (err instanceof EngineBusy) return { status: 'busy' as const }
-          throw err
-        })
-        if (res.status === 'busy' && msg.attempts < MARKET_MAX_ATTEMPTS) {
-          msg.retry({ delaySeconds: 120 })
-          continue
-        }
-      } else if (body?.type === 'stocks') {
-        // Another run holds the lock: it runs one more pass if this was asked after it started. Try again in a
-        // minute anyway, in case it was just finishing.
-        if ((await runStocks(env)).status === 'busy' && msg.attempts < MARKET_MAX_ATTEMPTS) {
-          msg.retry({ delaySeconds: 60 })
-          continue
-        }
+  const backfills = batch.messages.filter((m) => m.body?.type === 'backfill')
+  const others = batch.messages.filter((m) => m.body?.type !== 'backfill')
+  let next = 0
+  const worker = async () => {
+    while (next < backfills.length) await handleMarketMessage(backfills[next++]!, env)
+  }
+  await Promise.all(Array.from({ length: Math.min(BACKFILL_PARALLEL, backfills.length) }, worker))
+  for (const msg of others) await handleMarketMessage(msg, env)
+}
+
+async function handleMarketMessage(msg: Message<MarketMessage>, env: Env): Promise<void> {
+  const body = msg.body
+  try {
+    if (body?.type === 'backfill' && Number.isSafeInteger(body.code) && body.code > 0) {
+      const out = await runBackfill(env, body.code, validYmd(body.from))
+      if (out.status === 'done' && REF_CODES.includes(body.code)) await refreshMetals(env)
+    } else if (body?.type === 'series' && Array.isArray(body.codes)) {
+      await writeSeries(env, body.codes.filter((c) => Number.isSafeInteger(c) && c > 0).slice(0, SERIES_CODES_PER_MESSAGE))
+    } else if (body?.type === 'prices' && Array.isArray(body.isins)) {
+      await runPrices(env, body.isins.filter((i): i is string => typeof i === 'string'))
+    } else if (body?.type === 'indices') {
+      await runIndices(env)
+      await planScores(env, Date.now(), (msgs) => marketQueue.sendBatch(env, msgs))
+    } else if (body?.type === 'scores' && Array.isArray(body.keys)) {
+      await runScores(env, body.keys.filter((k): k is string => typeof k === 'string'))
+    } else if (body?.type === 'corp' && ISO_DAY.test(String(body.from)) && ISO_DAY.test(String(body.to))) {
+      await runCorp(env, body.from, body.to)
+    } else if (body?.type === 'symbols') {
+      await runSymbols(env)
+    } else if (body?.type === 'repair' && validYmd(body.date)) {
+      await runRepair(env, body.date)
+    } else if (body?.type === 'amc') {
+      // Busy: another run is going (it re-sends for what it didn't reach). EngineBusy: no batch slot, try later.
+      const res = await runAmc(env).catch((err) => {
+        if (err instanceof EngineBusy) return { status: 'busy' as const }
+        throw err
+      })
+      if (res.status === 'busy' && msg.attempts < MARKET_MAX_ATTEMPTS) {
+        msg.retry({ delaySeconds: 120 })
+        return
+      }
+    } else if (body?.type === 'stocks') {
+      // Another run holds the lock: it runs one more pass if this was asked after it started. Try again in a
+      // minute anyway, in case it was just finishing.
+      if ((await runStocks(env)).status === 'busy' && msg.attempts < MARKET_MAX_ATTEMPTS) {
+        msg.retry({ delaySeconds: 60 })
+        return
+      }
+    }
+    msg.ack()
+  } catch (err) {
+    await noteD1Error(env, err, 'market')
+    console.error('market_job_error', body?.type, errorClass(err), msg.attempts)
+    if (msg.attempts >= MARKET_MAX_ATTEMPTS) {
+      if (body?.type === 'backfill') {
+        await env.MARKET.prepare("UPDATE nav_backfill SET status = 'failed', at = ?2 WHERE amfi_code = ?1").bind(body.code, Date.now()).run()
       }
       msg.ack()
-    } catch (err) {
-      await noteD1Error(env, err, 'market')
-      console.error('market_job_error', body?.type, errorClass(err), msg.attempts)
-      if (msg.attempts >= MARKET_MAX_ATTEMPTS) {
-        if (body?.type === 'backfill') {
-          await env.MARKET.prepare("UPDATE nav_backfill SET status = 'failed', at = ?2 WHERE amfi_code = ?1").bind(body.code, Date.now()).run()
-        }
-        msg.ack()
-      } else {
-        msg.retry({ delaySeconds: Math.min(900, 60 * 2 ** (msg.attempts - 1)) })
-      }
+    } else {
+      msg.retry({ delaySeconds: Math.min(900, 60 * 2 ** (msg.attempts - 1)) })
     }
   }
 }

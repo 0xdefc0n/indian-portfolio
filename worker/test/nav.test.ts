@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import { addDays, ymdToAmfi, type Ymd } from '../src/market/amfi'
 import {
+  BACKFILL_PARALLEL,
   BACKFILL_STUCK_MS,
   fetchWithRetry,
   handleMarketBatch,
@@ -25,6 +26,7 @@ import {
 import { BENCHMARK_CODE, type NavSeries, seriesKey } from '../src/market/store'
 import { backfillCodes, firstTransactionDates, soldSchemeCodes, trackSchemes } from '../src/lib/statements'
 import { marketStatus } from '../src/routes/market'
+import { FOLLOWUP_DELAY_S, followupDelay, MAX_FOLLOWUPS } from '../src/lib/snapshot'
 import historyUti from './fixtures/amfi/history-uti-excerpt.txt?raw'
 import mfapiJson from './fixtures/amfi/mfapi-120716-excerpt.json?raw'
 import navAll from './fixtures/amfi/NAVAll-excerpt.txt?raw'
@@ -414,6 +416,38 @@ describe('nav-backfill', () => {
   it('ignores malformed messages', async () => {
     const r = await deliver([{ type: 'backfill', code: -1 } as MarketMessage, { type: 'nope' } as unknown as MarketMessage, { type: 'repair', date: 'x' } as unknown as MarketMessage])
     expect(r.explicitAcks).toHaveLength(3)
+  })
+})
+
+describe('a new user\'s backfills are quick (M17)', () => {
+  it(`a batch's backfills run ${BACKFILL_PARALLEL} at a time, and each scheme is stored once`, async () => {
+    captureMarket()
+    const list = codes(10, 900101)
+    let inFlight = 0
+    let peak = 0
+    const calls = mockFetch(async (u) => {
+      if (u.hostname !== 'api.mfapi.in') return text('', 404)
+      inFlight++
+      peak = Math.max(peak, inFlight)
+      await new Promise((r) => setTimeout(r, 25))
+      inFlight--
+      return text(mfapiJson)
+    })
+    const res = await deliver(list.map((code): MarketMessage => ({ type: 'backfill', code })))
+    expect(res.retryMessages).toEqual([])
+    expect(peak).toBe(BACKFILL_PARALLEL)
+    expect(calls.filter((u) => u.hostname === 'api.mfapi.in')).toHaveLength(10)
+    expect(await n("SELECT count(*) AS n FROM nav_backfill WHERE status = 'done' AND amfi_code BETWEEN 900101 AND 900110")).toBe(10)
+    expect(await n('SELECT count(DISTINCT amfi_code) AS n FROM nav WHERE amfi_code BETWEEN 900101 AND 900110')).toBe(10)
+  })
+
+  it('while history is loading, the follow-up builds come after 15, 30 and 60 s, then every 2 minutes', () => {
+    expect([0, 1, 2, 3, 4].map((f) => followupDelay(f, true))).toEqual([15, 30, 60, FOLLOWUP_DELAY_S, FOLLOWUP_DELAY_S])
+    // Waiting only for stocks or exchange prices (fetched by daily jobs): every 2 minutes as before.
+    expect(followupDelay(0, false)).toBe(FOLLOWUP_DELAY_S)
+    // All follow-ups together still cover ~20 minutes.
+    const total = Array.from({ length: MAX_FOLLOWUPS }, (_, f) => followupDelay(f, true)).reduce((a, b) => a + b, 0)
+    expect(total).toBeGreaterThanOrEqual(18 * 60)
   })
 })
 
