@@ -114,7 +114,7 @@ export type FactIcon = "file" | "lock" | "trash" | "mail" | "key" | "scale"
 export const FACTS: readonly { icon: FactIcon; title: string; body: string; short: string }[] = [
   { icon: "file", title: "Your PDF isn't kept", body: "We read the figures we need and delete the file. The password is used once and not stored.", short: "We keep the figures and delete the file." },
   { icon: "lock", title: "Encrypted with your family's own key", body: "AES-256, with a key made for your household. A copy of our database alone can't be read.", short: "AES-256 encryption, a key per household." },
-  { icon: "trash", title: "Download or delete, any time", body: "Settings gives you everything we hold. Deleting your account destroys the key, so nothing can be read again.", short: "Deleting destroys the key for good." },
+  { icon: "trash", title: "Download or delete, any time", body: "Settings gives you everything we hold. Deleting your account destroys the key; after our 30-day database restore points expire, nothing can be read again.", short: "Deleting destroys your family's key." },
   { icon: "mail", title: "No inbox, SMS or bank access", body: "You upload statements yourself. We never ask to read your email or messages.", short: "You upload statements yourself." },
   { icon: "key", title: "Only you get in", body: "Sign in with Google or a one-time email link. Every new device is shown to you in Settings.", short: "Every new device shows in Settings." },
   { icon: "scale", title: "Not a broker, distributor or adviser", body: "No commissions, no ads, no fund recommendations. Analytics only.", short: "No commissions, ads or recommendations." },

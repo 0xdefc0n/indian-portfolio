@@ -132,7 +132,10 @@ async function callParse(env: Env, engine: Fetcher, req: ParseRequest): Promise<
       continue
     }
     if (body && body.ok === true) return body as EngineParse
+    // Still busy after the retries: the engine's fault, not the file's. Callers queue or say "try again", and don't
+    // count it as the user's failed parse (security audit hardening #51).
     if (res.status >= 500) await raiseAlert(env, 'engine_5xx', { op: 'parse', status: res.status })
+    if (res.status === 503) return { ok: false, code: 'engine_busy' }
     return { ok: false, code: typeof body?.code === 'string' ? body.code : 'parse_error' }
   }
 }

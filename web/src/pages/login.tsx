@@ -9,7 +9,7 @@ import { QrLogin } from "@/components/qr-login"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { api, auth, safeNext } from "@/lib/api"
+import { api, appFetchInit, auth, safeNext } from "@/lib/api"
 import { isStandalone, returningUser } from "@/lib/install"
 import { installFromMenu, useInstall } from "@/lib/pwa"
 import { useTurnstile } from "@/lib/turnstile"
@@ -228,22 +228,95 @@ function GetTheApp() {
 }
 
 /** /login/verify#token=… — the emailed link. The token sits in the fragment, so link scanners that prefetch URLs
- * can't use it up and it never reaches a server log; this page hands it to Better Auth. */
+ * can't use it up and it never reaches a server log. The page names the account the link is for and waits for the
+ * user to press Continue, so a link someone else sent can't quietly sign this browser in to their account (security
+ * audit F-07). Continue hands the token to Better Auth as a same-origin navigation. */
+type LinkState =
+  | { step: "loading" }
+  | { step: "ready"; email: string; current: string | null }
+  | { step: "invalid" }
+  | { step: "going" }
+
 export function VerifyLinkPage() {
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("token"))
+  const [state, setState] = useState<LinkState>({ step: "loading" })
+
   useEffect(() => {
-    const token = new URLSearchParams(window.location.hash.slice(1)).get("token")
     history.replaceState(null, "", "/login/verify")
     if (!token) {
       window.location.replace("/login?error=link")
       return
     }
+    let live = true
+    // /api/me straight through fetch: a 401 here only means nobody is signed in on this browser.
+    const current = fetch("/api/me", appFetchInit()).then(
+      (r) => (r.ok ? r.json().then((m: { user?: { email?: string } }) => m.user?.email ?? null) : null),
+      () => null,
+    )
+    auth
+      .linkInfo(token)
+      .then(
+        async ({ email }) => live && setState({ step: "ready", email, current: await current }),
+        () => live && setState({ step: "invalid" }),
+      )
+    return () => {
+      live = false
+    }
+  }, [token])
+
+  function proceed() {
+    if (!token) return
+    setState({ step: "going" })
     const q = new URLSearchParams({ token, callbackURL: "/", errorCallbackURL: "/login?error=link" })
     window.location.replace(`/api/auth/magic-link/verify?${q}`)
-  }, [])
+  }
+
+  if (state.step === "invalid") {
+    return (
+      <Shell>
+        <h1 className="text-xl font-semibold tracking-tight">This link doesn't work</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{DEFAULT_LINK_ERROR}</p>
+        <Button size="lg" className="mt-6 h-11 w-full" onClick={() => window.location.replace("/login")}>
+          Go to sign in
+        </Button>
+      </Shell>
+    )
+  }
+
+  if (state.step === "ready") {
+    return (
+      <Shell>
+        <div className="mx-auto mb-5 grid size-12 place-items-center rounded-2xl bg-surface-2 ring-1 ring-border">
+          <MailIcon className="size-5 text-primary" />
+        </div>
+        <h1 className="text-center text-xl font-semibold tracking-tight">Continue signing in?</h1>
+        <p className="mt-2 text-center text-sm text-muted-foreground">
+          This link signs you in as <span className="font-medium text-foreground">{state.email}</span>.
+        </p>
+        {state.current && (
+          <p className="mt-4 rounded-xl bg-surface-2 p-3 text-sm ring-1 ring-border" role="status">
+            You're signed in as <span className="font-medium">{state.current}</span> on this browser. Continue only if the
+            link is for an account you own.
+          </p>
+        )}
+        <p className="mt-4 text-xs text-muted-foreground">Didn't ask for this email? Don't continue: close this page.</p>
+        <Button size="lg" className="mt-6 h-11 w-full" onClick={proceed}>
+          Continue
+        </Button>
+        <button
+          className="mx-auto mt-3 flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          onClick={() => window.location.replace("/")}
+        >
+          Cancel
+        </button>
+      </Shell>
+    )
+  }
+
   return (
     <Shell>
       <p className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
-        <Loader2Icon className="size-4 animate-spin" /> Signing you in…
+        <Loader2Icon className="size-4 animate-spin" /> {state.step === "going" ? "Signing you in…" : "Checking your link…"}
       </p>
     </Shell>
   )

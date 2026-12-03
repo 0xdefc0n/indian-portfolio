@@ -90,7 +90,9 @@ export function authOptions(env: AuthEnv, capture?: LoginCapture, opts: AuthOpts
         '/**': false,
       },
     },
-    account: { accountLinking: { enabled: true, trustedProviders: ['google', 'magic-link', 'email-otp'] } },
+    // Google isn't trusted for linking (security audit NV-02): it links to an existing account only when Google says
+    // the address is verified (email_verified), which it is for Gmail and Google Workspace addresses.
+    account: { accountLinking: { enabled: true, trustedProviders: ['magic-link', 'email-otp'] } },
     socialProviders: {
       google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: 'select_account' },
     },

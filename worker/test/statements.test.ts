@@ -84,7 +84,8 @@ describe('POST /api/statements: direct path', () => {
     const { res } = await upload(h.jar, statementPdf(kfinPages()))
     expect(res.status).toBe(201)
     const tracked = await env.MARKET.prepare('SELECT * FROM tracked_scheme WHERE isin IN (?1, ?2, ?3) ORDER BY isin').bind(FUND_A, FUND_B, 'INE000X01011').all()
-    expect(tracked.results.map((r) => [r.isin, r.amfi_code, r.amc])).toEqual([[FUND_A, 100000, 'Example AMC'], [FUND_B, 100001, 'Example AMC']])
+    // amc (upload text) is no longer kept in the shared table: nothing reads it (security audit hardening #52).
+    expect(tracked.results.map((r) => [r.isin, r.amfi_code, r.amc])).toEqual([[FUND_A, 100000, null], [FUND_B, 100001, null]])
     expect(Object.keys(tracked.results[0]!).sort()).toEqual(['amc', 'amfi_code', 'isin', 'last_seen_at'])
 
     // Unchanged rows seen within a day are skipped; a CDSL statement (no AMFI code) doesn't erase a known code.
@@ -96,6 +97,20 @@ describe('POST /api/statements: direct path', () => {
     const many = Array.from({ length: 65 }, (_, i) => ({ isin: `INF999Z${String(i).padStart(5, '0')}`, amc: 'Bulk AMC', amfi: String(500000 + i) }))
     expect(schemeRows(many)).toHaveLength(65)
     expect(await trackSchemes(env, many, now)).toBe(65)
+  })
+
+  it("security audit #48/#49: an upload can't replace the shared ISIN→AMFI code; AMFI's scheme master wins; broker files track only AMFI-listed funds", async () => {
+    const isin = 'INF999Y00001'
+    const now = Date.now()
+    await trackSchemes(env, [{ isin, amfi: '600001' }], now)
+    await trackSchemes(env, [{ isin, amfi: '600999' }], now + 2 * 86_400_000) // a later uploader says otherwise
+    expect(await env.MARKET.prepare('SELECT amfi_code FROM tracked_scheme WHERE isin = ?1').bind(isin).first('amfi_code')).toBe(600001)
+    await env.MARKET.prepare('INSERT OR REPLACE INTO scheme (amfi_code, isin_growth, name, updated_at) VALUES (600555, ?1, ?2, 0)').bind(isin, 'Synth AMFI Fund').run()
+    await trackSchemes(env, [{ isin, amfi: '600999' }], now + 4 * 86_400_000)
+    expect(await env.MARKET.prepare('SELECT amfi_code FROM tracked_scheme WHERE isin = ?1').bind(isin).first('amfi_code')).toBe(600555)
+    const madeUp = 'INF999Y00002'
+    expect(await trackSchemes(env, [{ isin: madeUp }, { isin }], now, new Map(), { knownOnly: true })).toBeLessThanOrEqual(1)
+    expect(await env.MARKET.prepare('SELECT 1 AS x FROM tracked_scheme WHERE isin = ?1').bind(madeUp).first()).toBeNull()
   })
 
   it('files a second statement under the existing member and never renames them', async () => {

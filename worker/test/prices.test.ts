@@ -278,3 +278,17 @@ describe('builds (snapshot)', () => {
     expect(second?.requeue).toBeUndefined()
   })
 })
+
+describe('price asks per household (security audit NV-06)', () => {
+  it(`one household's files ask for at most PRICE_ASKS_PER_HOUSEHOLD_DAY histories a day`, async () => {
+    const { capPriceAsks, PRICE_ASKS_PER_HOUSEHOLD_DAY } = await import('../src/market/prices')
+    const hid = crypto.randomUUID()
+    const now = Date.now()
+    const asks = Array.from({ length: 50 }, (_, i) => `INE00Z${String(i).padStart(5, '0')}1`)
+    let allowed = 0
+    for (let i = 0; i < Math.ceil(PRICE_ASKS_PER_HOUSEHOLD_DAY / 50) + 2; i++) allowed += (await capPriceAsks(env, hid, asks, now)).length
+    expect(allowed).toBe(PRICE_ASKS_PER_HOUSEHOLD_DAY)
+    expect(await capPriceAsks(env, crypto.randomUUID(), asks, now)).toHaveLength(50) // another household
+    expect(await capPriceAsks(env, hid, [], now)).toEqual([])
+  })
+})

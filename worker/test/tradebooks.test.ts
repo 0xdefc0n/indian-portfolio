@@ -179,6 +179,23 @@ describe('/api/stocks/cost', () => {
   })
 })
 
+describe('/api/stocks/cost no-op (audit F-05)', () => {
+  it('the same price again writes nothing and asks for no rebuild', async () => {
+    const h = await newHousehold('cost-noop')
+    const member = await addMember(h, PAN, null)
+    const put = (body: unknown) => call('/api/stocks/cost', { jar: h.jar, method: 'PUT', body })
+    expect((await put({ member_id: member, isin: ISIN, avg_price: 100, since: '2021-03' })).status).toBe(200)
+    takeRebuilds(h.householdId)
+    const before = await env.DB.prepare('SELECT updated_at FROM stock_cost WHERE household_id = ?1').bind(h.householdId).first<{ updated_at: number }>()
+    for (let i = 0; i < 3; i++) expect((await put({ member_id: member, isin: ISIN, avg_price: 100, since: '2021-03' })).status).toBe(200)
+    expect(takeRebuilds(h.householdId)).toHaveLength(0)
+    const after = await env.DB.prepare('SELECT updated_at FROM stock_cost WHERE household_id = ?1').bind(h.householdId).first<{ updated_at: number }>()
+    expect(after!.updated_at).toBe(before!.updated_at)
+    expect((await put({ member_id: member, isin: ISIN, avg_price: 101, since: '2021-03' })).status).toBe(200) // a real change still rebuilds
+    expect(takeRebuilds(h.householdId)).toHaveLength(1)
+  })
+})
+
 describe('build and export', () => {
   it('sends trades, manual prices and corporate actions to /build, and a change rebuilds', async () => {
     const h = await newHousehold('tb-build')

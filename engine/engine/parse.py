@@ -1,6 +1,7 @@
 """The engine's /parse operation: one PDF and one password in, a statement dict or an error code out.
 
-Never raises, never logs statement contents, never writes to disk.
+Never raises, never logs statement contents, never writes to disk. Each parse runs in a child process with a memory
+cap and a time limit (isolate.py): a file that would use up either fails alone, as `parse_error`.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import resource
 import sys
 import time
 
+from . import isolate
 from .parsers import CASParseError, parse_statement
 from .parsers.tradebook import TradebookError, parse_tradebook
 
@@ -24,13 +26,30 @@ def peak_rss_mb() -> float:
     return round(rss / (1e6 if sys.platform == "darwin" else 1024), 1)
 
 
+def _isolated(fn, message: str, *args) -> dict:
+    """fn(*args) in the parse child; a child that ran out of memory or time (or couldn't start) is a parse_error."""
+    t0 = time.process_time()
+    try:
+        return isolate.run(fn, *args)
+    except isolate.ChildLimit as e:
+        log.warning("parse stopped: %s", e.reason)
+    except Exception as e:  # never the data, only the class
+        log.warning("parse child failed: %s", type(e).__name__)
+    return {"ok": False, "code": "parse_error", "message": message, "metrics": _metrics(t0)}
+
+
 def parse_pdf(data: bytes, password: str, kind: str | None = None) -> dict:
     """{ok: True, kind, source, pan, statement, metrics} or {ok: False, code, message, metrics}.
 
     kind: "CDSL" | "RTA" when the caller has already verified the password and type (the Worker's pre-check).
     Then a password the engine can't use, or a different type, is reported as `precheck_disagree` (a bug, not a
-    user error). Without `kind` (dev tools), the plain codes are returned.
+    user error). Without `kind` (dev tools), the plain codes are returned. A statement that decodes to far more
+    than any real one is `too_large` (parsers/pdf_budget.py).
     """
+    return _isolated(_parse_pdf, "Could not read this statement", data, password, kind)
+
+
+def _parse_pdf(data: bytes, password: str, kind: str | None = None) -> dict:
     t0 = time.process_time()
     if kind is not None and kind not in KINDS:
         return {"ok": False, "code": "bad_request", "message": "Unknown statement kind", "metrics": _metrics(t0)}
@@ -63,6 +82,10 @@ def _metrics(t0: float) -> dict:
 def parse_trades(data: bytes, password: str) -> dict:
     """A broker tradebook (M21): {ok: True, kind: "TRADEBOOK", source: broker slug, pan, statement, metrics} or
     {ok: False, code, ...}. `password` is the member's PAN, for brokers whose reports open with it (Groww)."""
+    return _isolated(_parse_trades, "Could not read this tradebook", data, password)
+
+
+def _parse_trades(data: bytes, password: str) -> dict:
     t0 = time.process_time()
     try:
         tb = parse_tradebook(data, [password.upper(), password] if password else [])
@@ -82,6 +105,10 @@ def parse_broker(data: bytes, passwords: list[str]) -> dict:
     `passwords`: candidates for an encrypted Excel (Groww's open with the holder's PAN), tried in order.
     The header that comes first in the file decides; a file with neither is `unrecognised`.
     """
+    return _isolated(_parse_broker, "Could not read this file", data, passwords)
+
+
+def _parse_broker(data: bytes, passwords: list[str]) -> dict:
     from .parsers import broker_holdings, tradebook
 
     t0 = time.process_time()

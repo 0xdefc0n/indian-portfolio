@@ -1,6 +1,7 @@
 // Sign-in (plan §7.1, §16 "Auth" and "D1 budget"). Emails go to the test sink through the real pf-email queue.
 import { env } from 'cloudflare:test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { authOptions } from '../src/auth'
 import { unwrapDek } from '../src/lib/crypto'
 import { call, callWith, countingEnv, Jar, requestLoginEmail, signInWithCode, sinkAddress, sinkHeaders } from './helpers/auth'
 
@@ -247,5 +248,111 @@ describe('/api/config', () => {
       features: { cdsl_fetch: false, kfintech_auto: false, stocks: true },
       turnstile_site_key: env.TURNSTILE_SITE_KEY,
     })
+  })
+})
+
+// Security audit fixes (F-07, F-08, NV-02).
+describe('sign-in hardening (security audit)', () => {
+  // Sink addresses are exempt from the code's browser binding while the test sink is on (staging scripts); production
+  // has no sink key. These checks run the code step with the sink turned off, as production does.
+  const prodEnv = () => ({ ...env, EMAIL_SINK_KEY: undefined }) as unknown as typeof env
+  const tryCode = (email: string, otp: string, jar?: Jar) => callWith(prodEnv(), '/api/auth/sign-in/email-otp', { body: { email, otp }, jar })
+
+  it('F-08: wrong codes from another browser are refused before they use up the code', async () => {
+    const email = sinkAddress('victim')
+    const victim = new Jar()
+    const mail = await requestLoginEmail(email, victim)
+    expect([...victim.cookies.keys()]).toContain('pf_otp_nonce')
+    const wrong = mail.otp === '000000' ? '111111' : '000000'
+    for (let i = 0; i < 5; i++) {
+      const res = await tryCode(email, wrong) // no cookie: the attacker's browser
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ ok: false, code: 'otp_other_browser' })
+    }
+    const ok = await tryCode(email, mail.otp, victim)
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ ok: true }) // hardening #57: no session token in the body
+    expect((await me(victim)).status).toBe(200)
+  })
+
+  it("F-08: the asking browser's own wrong codes still count (3 tries)", async () => {
+    const email = sinkAddress()
+    const jar = new Jar()
+    const mail = await requestLoginEmail(email, jar)
+    const wrong = mail.otp === '000000' ? '111111' : '000000'
+    for (let i = 0; i < 3; i++) expect((await tryCode(email, wrong, jar)).status).not.toBe(200)
+    expect((await tryCode(email, mail.otp, jar)).status).not.toBe(200)
+  })
+
+  it("F-08: a newer email to the same address replaces the older browser's nonce", async () => {
+    const email = sinkAddress()
+    const first = new Jar()
+    await requestLoginEmail(email, first)
+    const second = new Jar()
+    const mail = await requestLoginEmail(email, second)
+    expect((await tryCode(email, mail.otp, first)).status).toBe(400)
+    expect((await tryCode(email, mail.otp, second)).status).toBe(200)
+  })
+
+  it('F-08: the nonce is stored as HMACs only (no address, no nonce)', async () => {
+    const email = sinkAddress()
+    const jar = new Jar()
+    await requestLoginEmail(email, jar)
+    const rows = await env.DB.prepare("SELECT identifier, value FROM verification WHERE identifier LIKE 'pf-otp-nonce:%'").all<{ identifier: string; value: string }>()
+    const text = JSON.stringify(rows.results)
+    expect(rows.results.length).toBeGreaterThan(0)
+    expect(text).not.toContain(email)
+    expect(text).not.toContain(jar.cookies.get('pf_otp_nonce')!)
+  })
+
+  it("F-08: someone asking for your address from another IP can't use up your sign-in emails", async () => {
+    const email = sinkAddress()
+    for (let i = 0; i < 5; i++) expect((await call('/api/login/email', { body: { email }, headers: { ...sinkHeaders(), 'cf-connecting-ip': '198.51.100.9' } })).status).toBe(200)
+    expect((await call('/api/login/email', { body: { email }, headers: { ...sinkHeaders(), 'cf-connecting-ip': '198.51.100.9' } })).status).toBe(429)
+    expect((await call('/api/login/email', { body: { email }, headers: sinkHeaders() })).status).toBe(200) // the owner, elsewhere
+  })
+
+  it('F-07: a magic link opened straight from another site or app does not sign in, and stays usable', async () => {
+    const mail = await requestLoginEmail(sinkAddress())
+    const q = `token=${encodeURIComponent(mail.token)}&callbackURL=%2F&errorCallbackURL=%2Flogin%3Ferror%3Dlink`
+    for (const site of ['cross-site', 'same-site', 'none']) {
+      const jar = new Jar()
+      const res = await call(`/api/auth/magic-link/verify?${q}`, { jar, headers: { 'sec-fetch-site': site } })
+      expect(res.status).toBe(302)
+      expect(res.headers.get('location')).toBe('http://localhost:8787/login?error=link')
+      expect((await me(jar)).status).toBe(401)
+    }
+    const jar = new Jar()
+    const ok = await call(`/api/auth/magic-link/verify?${q}`, { jar, headers: { 'sec-fetch-site': 'same-origin' } })
+    expect(ok.headers.get('location')).toBe('http://localhost:8787/')
+    expect((await me(jar)).status).toBe(200)
+  })
+
+  it('F-07: link-info names the masked account without using the link; unknown links are 404', async () => {
+    const email = sinkAddress('linkinfo')
+    const mail = await requestLoginEmail(email)
+    const res = await call('/api/login/link-info', { body: { token: mail.token } })
+    expect(res.status).toBe(200)
+    const body = await res.json<{ ok: boolean; email: string }>()
+    expect(body).toEqual({ ok: true, email: `l•••@${email.split('@')[1]}` })
+    expect(body.email).not.toContain('linkinfo')
+    // Not used up: the link still signs in.
+    const jar = new Jar()
+    await verifyLink(mail.token, jar)
+    expect((await me(jar)).status).toBe(200)
+    // Used, unknown, missing → 404
+    for (const token of [mail.token, 'nope', '']) expect((await call('/api/login/link-info', { body: { token } })).status).toBe(404)
+  })
+
+  it('hardening #17: the test sink stays off on the production URL even with a key', async () => {
+    const { sinkEnabled } = await import('../src/lib/email')
+    expect(sinkEnabled({ ...env, APP_URL: 'https://pocketfolio.in' })).toBe(false)
+    expect(sinkEnabled(env)).toBe(true)
+  })
+
+  it('NV-02: Google is not a trusted provider for account linking', () => {
+    const linking = authOptions(env).account.accountLinking
+    expect(linking.trustedProviders).not.toContain('google')
+    expect(linking.enabled).toBe(true)
   })
 })

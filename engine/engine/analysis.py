@@ -246,8 +246,9 @@ def member_analysis(rta: dict | None, cdsl: dict | None, holdings: list[dict], t
         on = _d(h["as_of"])
         sebi = h.get("sebi_category")
         eq = equity_oriented(h["raw_name"], sebi, types.get(h["isin"]))
-        lt = [l for l in lots if is_long_term(l.bought, on, eq, sebi, h["raw_name"])]
-        st = [l for l in lots if l not in lt]
+        lt, st = [], []  # one pass, linear in the lot count
+        for l in lots:
+            (lt if is_long_term(l.bought, on, eq, sebi, h["raw_name"]) else st).append(l)
         val = lambda ls: sum(l.units for l in ls) * h["nav"]
         cost = lambda ls: sum(l.cost for l in ls)
         unrealised[h["isin"]] = {

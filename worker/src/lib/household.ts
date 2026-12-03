@@ -50,10 +50,15 @@ export class HouseholdError extends Error {
 }
 
 /**
- * Crypto-shred a household (plan §8): destroy the wrapped DEK first, so every sealed blob and column is unreadable
- * from that moment (including D1 Time Travel copies), then delete its R2 prefixes h/{id}/ and tmp/{id}/, then its
+ * Crypto-shred a household (plan §8): destroy the wrapped DEK first, so every sealed blob and column in the live
+ * database and R2 is unreadable from that moment, then delete its R2 prefixes h/{id}/ and tmp/{id}/, then its
  * rows (member, statement, parse_job, pending passwords, SIP changes and snapshot cascade). The user and session rows
  * are removed by account deletion (lib/account.ts), which calls this.
+ *
+ * Not covered (security audit NV-05): D1 Time Travel keeps 30 days of restore points, and the wrapped DEK is a row in
+ * the same database, still opened by the current KEK. A restore to before the deletion brings the family's data back
+ * for up to 30 days. The privacy page says so; a restore after an outage must re-run deletion for accounts deleted
+ * since the restore point (docs/OPERATIONS.md).
  */
 export async function shredHousehold(env: { DB: D1Database; BUCKET: R2Bucket }, householdId: string): Promise<{ objects: number }> {
   await env.DB.prepare("UPDATE household SET dek_wrapped = x'', kek_version = 0 WHERE id = ?1").bind(householdId).run()

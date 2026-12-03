@@ -8,6 +8,7 @@ import { consentFromDb, NOTICE_VERSION } from './lib/consent'
 import { LINKED_NOTICE_SQL, NEW_DEVICE_MS, parseLinkedNotice } from './lib/devices'
 import { handleEmailBatch, type EmailJob } from './lib/email'
 import { LANDING_PATH, landingRedirect, serveHome, serveShell, SHELL_PATH } from './lib/home'
+import { safeEqual } from './lib/crypto'
 import { withEngine } from './lib/engine-client'
 import { ApiError } from './lib/errors'
 import { handleParseBatch, type ParseMessage, TMP_SWEEP_CRON, tmpSweep } from './lib/jobs'
@@ -18,7 +19,7 @@ import { refreshHolidays } from './market/holidays'
 import { AMC_CRON, requestAmc } from './market/amc-scrape'
 import { requestStocks, STOCKS_CRON } from './market/stocks'
 import { ipRateLimit } from './middleware/rate-limit'
-import { requireSession } from './middleware/session'
+import { fromAppFetch, requireSession } from './middleware/session'
 import { withApiHeaders, withPageNonce } from './lib/security-headers'
 import { accountRoutes } from './routes/account'
 import { assetRoutes } from './routes/assets'
@@ -49,8 +50,15 @@ const app = new Hono<AppBindings>().basePath('/api')
 // Before every route: the per-IP limit (§11). The per-user one is in requireSession.
 app.use('*', ipRateLimit)
 
-// Deep health: Worker → EnginePool → EngineFast-<n> (fill-first, so normally -0) → engine GET /health.
-app.get('/health', async (c) => {
+// Public health: shallow. It answers from the Worker alone, so an anonymous caller can't lease an EngineFast slot or
+// start a container (security audit F-04).
+app.get('/health', (c) => c.json({ ok: true }))
+
+// Deep health, for the CI smoke tests and the operator: Worker → EnginePool → EngineFast-<n> (fill-first, so normally
+// -0) → engine GET /health. Needs the HEALTH_CHECK_KEY secret in x-health-key; a 404 without it or when it's unset.
+app.get('/health/deep', async (c) => {
+  const key = c.env.HEALTH_CHECK_KEY ?? ''
+  if (key.length < 32 || !safeEqual(c.req.header('x-health-key') ?? '', key)) return c.json({ ok: false, code: 'not_found' }, 404)
   const result = await withEngine(c.env, { cls: 'fast', record: false }, async (engine) => {
     const res = await engine.fetch('http://engine/health')
     if (!res.ok) throw new EngineUnavailable(`engine /health ${res.status}`)
@@ -102,7 +110,8 @@ app.get('/me', requireSession({ consent: false }), async (c) => {
   if (!row) return c.json({ ok: false, code: 'unauthorized' }, 401)
   const linked = parseLinkedNotice(row.linked)
   // Shown once per session: the next /me starts after now. Rare (only after a link), so the write costs nothing.
-  if (linked.length) await c.env.DB.prepare('UPDATE session SET "noticeAt" = ?1 WHERE id = ?2').bind(now, c.var.sessionId).run()
+  // Only the app's own fetch marks it seen, so a link from another site can't hide it (security audit F-14).
+  if (linked.length && fromAppFetch(c)) await c.env.DB.prepare('UPDATE session SET "noticeAt" = ?1 WHERE id = ?2').bind(now, c.var.sessionId).run()
   return c.json({
     user: { name: user.name, email: user.email, image: user.image ?? null },
     household: { id: row.id, created_at: row.created_at },

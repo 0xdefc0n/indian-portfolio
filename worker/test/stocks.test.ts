@@ -6,6 +6,7 @@ import { createExecutionContext, createMessageBatch, createScheduledController, 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import { quotaWindow } from '../src/lib/quota'
+import { consume } from '../src/lib/rate-limit'
 import { requestRebuild, runRebuild } from '../src/lib/snapshot'
 import { handleMarketBatch, type MarketMessage } from '../src/market/jobs'
 import {
@@ -13,6 +14,7 @@ import {
   decodeWant,
   holdingsKey,
   JOB_LEASE_MS,
+  NEW_WANTS_PER_HOUSEHOLD_DAY,
   recordWants,
   requestStocks,
   runStocks,
@@ -123,6 +125,12 @@ beforeEach(async () => {
     env.MARKET.prepare("UPDATE job_lock SET until = 0, started_at = 0, requested_at = 0 WHERE name = 'stocks'"),
   ])
   await env.DB.prepare("DELETE FROM quota WHERE subject = 'global'").run()
+  // AMFI's scheme master lists every real fund (security audit F-12): the synthetic ones are listed under their names.
+  await env.MARKET.batch(
+    Object.entries(NAMES).map(([isin, name], i) =>
+      env.MARKET.prepare('INSERT OR REPLACE INTO scheme (amfi_code, isin_growth, name, updated_at) VALUES (?1, ?2, ?3, ?4)').bind(990_001 + i, isin, name, Date.now()),
+    ),
+  )
   await setMarketDay(++day)
   takeRebuilds()
   recordedStocks().length = 0
@@ -462,5 +470,47 @@ describe('wants', () => {
     await requestRebuild(env, h.householdId)
     const [r2] = await deliverRebuilds(takeRebuilds(h.householdId))
     expect(r2?.outcome).toBe('current')
+  })
+})
+
+describe('security audit: shared stock matches (F-11, F-12)', () => {
+  it("F-12: a fund ISIN not in AMFI's list is never stored or searched", async () => {
+    const fake = 'INF000Z99ZZ9'
+    expect(await recordWants(env, [[fake, 'Synth Alpha Flexi Cap Fund'], ...want(B)])).toBe(1)
+    expect(await all('SELECT isin FROM stock_match ORDER BY isin')).toEqual([{ isin: B }])
+  })
+
+  it("F-11: the stored name is AMFI's, whichever household names the fund first, in either order", async () => {
+    const amfi = NAMES[A]!
+    for (const first of ['Totally Different Fund Name', amfi]) {
+      await env.MARKET.prepare('DELETE FROM stock_match').run()
+      await recordWants(env, [[A, first]])
+      await recordWants(env, [[A, first === amfi ? 'Totally Different Fund Name' : amfi]])
+      expect(await one<{ name: string }>('SELECT name FROM stock_match WHERE isin = ?1', A)).toEqual({ name: amfi })
+    }
+  })
+
+  it("F-11: a match made earlier under someone's upload name is searched again only if it doesn't fit AMFI's name", async () => {
+    const now = Date.now()
+    await env.MARKET.batch([
+      env.MARKET.prepare("INSERT INTO stock_match (isin, name, wanted_at, provider_name, fund_house, score, checked_at) VALUES (?1, 'Synth Beta Nifty 50 Index Fund', ?2, 'Synth Beta Nifty 50 Index Fund', 'Synth Mutual Fund', 1, ?2)").bind(A, now),
+      env.MARKET.prepare("INSERT INTO stock_match (isin, name, wanted_at, provider_name, fund_house, score, checked_at) VALUES (?1, 'Synth Beta Index', ?2, 'Synth Beta Nifty 50 Index Fund', 'Synth Mutual Fund', 1, ?2)").bind(B, now),
+    ])
+    expect(await recordWants(env, want(A, B), now)).toBe(1) // A: the wrong match is dropped and searched again
+    expect(await one('SELECT name, provider_name, checked_at FROM stock_match WHERE isin = ?1', A)).toEqual({ name: NAMES[A], provider_name: null, checked_at: null })
+    expect(await one('SELECT name, provider_name FROM stock_match WHERE isin = ?1', B)).toEqual({ name: NAMES[B], provider_name: 'Synth Beta Nifty 50 Index Fund' }) // still fits: kept
+  })
+
+  it('F-12: one household adds at most NEW_WANTS_PER_HOUSEHOLD_DAY new funds a day', async () => {
+    const hid = crypto.randomUUID()
+    const many = Array.from({ length: 10 }, (_, i) => `INF000Y${String(i).padStart(4, '0')}1`)
+    await env.MARKET.batch(many.map((isin, i) => env.MARKET.prepare('INSERT OR REPLACE INTO scheme (amfi_code, isin_growth, name, updated_at) VALUES (?1, ?2, ?3, 0)').bind(980_001 + i, isin, `Synth Many ${i} Fund`)))
+    const e = { ...env, BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET } as Env
+    // Use up all but 5 of today's allowance, then ask for 10 new funds: none is added.
+    await consume(env.DB, env.BETTER_AUTH_SECRET, `stocks-wants:household:${hid}`, { window: 86_400, max: NEW_WANTS_PER_HOUSEHOLD_DAY }, Date.now(), NEW_WANTS_PER_HOUSEHOLD_DAY - 5)
+    expect(await recordWants(e, many.map((i, n) => [i, `Synth Many ${n} Fund`]), Date.now(), hid)).toBe(0)
+    expect(await all('SELECT isin FROM stock_match')).toEqual([])
+    // Another household isn't affected.
+    expect(await recordWants(e, many.map((i, n) => [i, `Synth Many ${n} Fund`]), Date.now(), crypto.randomUUID())).toBe(10)
   })
 })

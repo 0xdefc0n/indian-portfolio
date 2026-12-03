@@ -24,8 +24,10 @@ async function sipFrom(c: Context<AppBindings>) {
 sipRoutes.post('/sips/skip', signedIn, async (c) => {
   const { body, ref } = await sipFrom(c)
   const out = await skipNext(tenant(c), ref, body.due)
-  await (await auditStatement(c, 'sip_skipped')).run()
-  await requestRebuild(c.env, c.var.householdId)
+  if (out.changed) {
+    await (await auditStatement(c, 'sip_skipped')).run()
+    await requestRebuild(c.env, c.var.householdId)
+  }
   return c.json({ ok: true, skipped: out.due })
 })
 

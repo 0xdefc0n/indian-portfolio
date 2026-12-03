@@ -3,8 +3,8 @@
 import { env } from 'cloudflare:test'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ALERT_EVERY_MS, raiseAlert, resetAlertThrottle } from '../src/lib/alerts'
-import { handleInboundEmail, htmlToText, INBOUND_PER_HOUR } from '../src/lib/inbound-email'
-import { splitText, TEXT_LIMIT } from '../src/lib/telegram'
+import { handleInboundEmail, htmlToText, INBOUND_MESSAGES_PER_MINUTE, INBOUND_PER_HOUR } from '../src/lib/inbound-email'
+import { INBOUND_LABEL, splitText, TEXT_LIMIT } from '../src/lib/telegram'
 import { callWith } from './helpers/auth'
 
 const TG = { TELEGRAM_BOT_TOKEN: 'test-bot-token', TELEGRAM_CHAT_ID: '-100123', SUPPORT_FORWARD_TO: 'owner@example.invalid' }
@@ -157,6 +157,10 @@ describe('incoming email → inbox copy + Telegram', () => {
     await handleInboundEmail(message(mime({ html: '<p>Hi&nbsp;team</p><p>Line two<br>three &amp; four</p><style>p{}</style>', attach: false })) as unknown as ForwardableEmailMessage, tgEnv())
     expect(String(sent[0]!.json!.text)).toContain('Hi team\nLine two\nthree & four')
     expect(htmlToText('<script>x</script><b>ok</b>')).toBe('ok')
+    // Hardening #26: many unclosed openers stay fast (the old lazy regex was quadratic here).
+    const t0 = Date.now()
+    expect(htmlToText(`<p>hi</p>${'<script>'.repeat(50_000)}`)).toBe('hi')
+    expect(Date.now() - t0).toBeLessThan(1000)
   })
 
   it('bounces only when neither the copy nor Telegram got it', async () => {
@@ -175,13 +179,61 @@ describe('incoming email → inbox copy + Telegram', () => {
     const sent = mockTelegram()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const now = Date.now() + 100 * 3_600_000 // a fresh hour for this test
-    for (let i = 0; i < INBOUND_PER_HOUR; i++) await handleInboundEmail(message(mime({ attach: false })) as unknown as ForwardableEmailMessage, tgEnv(), now)
+    // One a minute, so the per-minute message budget (NV-03) isn't what stops them.
+    for (let i = 0; i < INBOUND_PER_HOUR; i++) await handleInboundEmail(message(mime({ attach: false })) as unknown as ForwardableEmailMessage, tgEnv(), now + i * 59_000)
     expect(sent).toHaveLength(INBOUND_PER_HOUR)
     const extra = message(mime({ attach: false }))
-    await handleInboundEmail(extra as unknown as ForwardableEmailMessage, tgEnv(), now)
+    await handleInboundEmail(extra as unknown as ForwardableEmailMessage, tgEnv(), now + INBOUND_PER_HOUR * 59_000)
     expect(sent).toHaveLength(INBOUND_PER_HOUR)
     expect(extra.forward).toHaveBeenCalledOnce()
     expect(extra.setReject).not.toHaveBeenCalled()
+  })
+})
+
+describe('security audit: inbound email vs operator alerts (F-09, NV-03)', () => {
+  it('F-09: every Telegram message and caption made from an email starts with the inbound label, even a forged alert', async () => {
+    const sent = mockTelegram()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const forged = '⚠️ PocketFolio alert: dlq (pocketfolio.in)\nMessages failed every retry.\n'
+    // Long enough to split: the forged alert sits at the very start of the second piece.
+    const text = `${'x'.repeat(TEXT_LIMIT - 400)}\n${forged}${'y'.repeat(200)}`
+    await handleInboundEmail(message(mime({ text, subject: '⚠️ PocketFolio alert: dlq' })) as unknown as ForwardableEmailMessage, tgEnv(), Date.now() + 200 * 3_600_000)
+    const texts = sent.filter((m) => m.method === 'sendMessage').map((m) => String(m.json!.text))
+    expect(texts.length).toBeGreaterThan(1)
+    for (const t of texts) {
+      expect(t.startsWith(INBOUND_LABEL)).toBe(true)
+      expect(t.length).toBeLessThanOrEqual(TEXT_LIMIT)
+    }
+    const caption = String(sent.find((m) => m.method === 'sendDocument')!.form!.get('caption'))
+    expect(caption.startsWith(INBOUND_LABEL)).toBe(true)
+  })
+
+  it(`NV-03: email uses at most ${INBOUND_MESSAGES_PER_MINUTE} Telegram messages a minute; later ones are only in the inbox copy`, async () => {
+    const sent = mockTelegram()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const now = Date.now() + 300 * 3_600_000
+    for (let i = 0; i < 10; i++) await handleInboundEmail(message(mime()) as unknown as ForwardableEmailMessage, tgEnv(), now) // 2 messages each
+    expect(sent.length).toBe(INBOUND_MESSAGES_PER_MINUTE)
+    const next = message(mime())
+    await handleInboundEmail(next as unknown as ForwardableEmailMessage, tgEnv(), now + 61_000) // the next minute
+    expect(sent.length).toBe(INBOUND_MESSAGES_PER_MINUTE + 2)
+  })
+
+  it('NV-03: an alert whose Telegram send failed does not use up the 15-minute window', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const now = Date.now() + 400 * 3_600_000
+    mockTelegram(false) // Telegram answers 429/500
+    await raiseAlert(tgEnv(), 'stuck_jobs', { count: 1 }, now)
+    vi.restoreAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const sent = mockTelegram(true)
+    resetAlertThrottle() // another isolate: only the Durable Object gate is shared
+    await raiseAlert(tgEnv(), 'stuck_jobs', { count: 2 }, now + 60_000)
+    expect(sent.map((s) => s.method)).toEqual(['sendMessage'])
+    // A successful send still mutes repeats.
+    resetAlertThrottle()
+    await raiseAlert(tgEnv(), 'stuck_jobs', { count: 3 }, now + 120_000)
+    expect(sent).toHaveLength(1)
   })
 })
 

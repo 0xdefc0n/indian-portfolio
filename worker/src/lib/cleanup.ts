@@ -97,6 +97,12 @@ async function eraseInactive(env: CleanupEnv, now: number): Promise<number> {
     .all<{ household_id: string; user_id: string; email: string }>()
   let n = 0
   for (const r of rows.results) {
+    // Checked again just before: someone who signed in while this run went through the list keeps their account
+    // (security audit hardening #41).
+    const still = await env.DB.prepare('SELECT 1 AS x FROM household WHERE id = ?1 AND inactivity_notice_at IS NOT NULL AND inactivity_notice_at <= ?2 AND last_active_at < inactivity_notice_at')
+      .bind(r.household_id, now - NOTICE_MS)
+      .first()
+    if (!still) continue
     await deleteAccount(env, { userId: r.user_id, householdId: r.household_id, email: r.email }, { event: 'account_erased_inactive', now })
     n++
   }
