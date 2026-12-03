@@ -1,6 +1,6 @@
 // EnginePool unit tests (plan §16 "EnginePool"): fill-first, lease expiry, one job per slot, busy + ETA.
 import { describe, expect, it } from 'vitest'
-import { type AcquireResult, ENGINE_CLASSES, PoolCore, WAITER_TTL_MS, WARM_MS, emptyPoolState } from '../src/pool-core'
+import { type AcquireResult, BROKEN_COOLDOWN_MS, ENGINE_CLASSES, PoolCore, WAITER_TTL_MS, WARM_MS, emptyPoolState } from '../src/pool-core'
 
 function pool(caps = { fast: 3, batch: 2 }) {
   let n = 0
@@ -97,6 +97,56 @@ describe('one job per slot', () => {
     expect(p.release(a.lease_id, { duration_ms: 1, ok: true }, T0 + 1)).toBe(true)
     expect(p.release(a.lease_id, { duration_ms: 1, ok: true }, T0 + 2)).toBe(false)
     expect(p.release('nope', { duration_ms: 1, ok: true }, T0 + 2)).toBe(false)
+  })
+})
+
+describe('broken slots cool down (M17)', () => {
+  it('a slot whose engine failed is skipped, even though fill-first would pick it and it was just used', () => {
+    const p = pool({ fast: 3, batch: 3 })
+    const a = leased(p.acquire({ cls: 'batch' }, T0))
+    expect(a.name).toBe('EngineBatch-0')
+    p.release(a.lease_id, { duration_ms: 100_000, ok: false, broken: true }, T0 + 100_000)
+    expect(leased(p.acquire({ cls: 'batch' }, T0 + 100_001)).name).toBe('EngineBatch-1')
+  })
+
+  it('is used only when no other slot is free, and again normally after the cooldown', () => {
+    const p = pool({ fast: 2, batch: 2 })
+    const a = leased(p.acquire({ cls: 'batch' }, T0))
+    p.release(a.lease_id, { duration_ms: 1, ok: false, broken: true }, T0 + 1)
+    const b = leased(p.acquire({ cls: 'batch' }, T0 + 2))
+    expect(b.name).toBe('EngineBatch-1')
+    // Slot 1 busy: the cooling slot 0 is the only free one, so it gets one more try rather than a refusal.
+    expect(leased(p.acquire({ cls: 'batch' }, T0 + 3)).name).toBe('EngineBatch-0')
+    const q = pool({ fast: 2, batch: 2 })
+    const c = leased(q.acquire({ cls: 'batch' }, T0))
+    q.release(c.lease_id, { duration_ms: 1, ok: false, broken: true }, T0 + 1)
+    expect(leased(q.acquire({ cls: 'batch' }, T0 + 1 + BROKEN_COOLDOWN_MS)).name).toBe('EngineBatch-0')
+  })
+
+  it('a job that failed on its data (the engine answered) does not cool the slot down', () => {
+    const p = pool({ fast: 2, batch: 2 })
+    const a = leased(p.acquire({ cls: 'fast' }, T0))
+    p.release(a.lease_id, { duration_ms: 1_000, ok: false }, T0 + 1_000)
+    expect(leased(p.acquire({ cls: 'fast' }, T0 + 1_001)).name).toBe('EngineFast-0')
+  })
+
+  it('a success on a cooling slot clears the cooldown', () => {
+    const p = pool({ fast: 1, batch: 1 })
+    const a = leased(p.acquire({ cls: 'batch' }, T0))
+    p.release(a.lease_id, { duration_ms: 1, ok: false, broken: true }, T0 + 1)
+    const b = leased(p.acquire({ cls: 'batch' }, T0 + 2)) // the only slot
+    p.release(b.lease_id, { duration_ms: 1, ok: true }, T0 + 3)
+    const q = pool({ fast: 1, batch: 2 })
+    // Same check with a second slot free: after a success, slot 0 is warm and preferred again.
+    const c = leased(q.acquire({ cls: 'batch' }, T0))
+    q.release(c.lease_id, { duration_ms: 1, ok: false, broken: true }, T0 + 1)
+    const d = leased(q.acquire({ cls: 'batch' }, T0 + 2))
+    const e = leased(q.acquire({ cls: 'batch' }, T0 + 2))
+    expect([d.name, e.name]).toEqual(['EngineBatch-1', 'EngineBatch-0'])
+    q.release(e.lease_id, { duration_ms: 1, ok: true }, T0 + 3)
+    q.release(d.lease_id, { duration_ms: 1, ok: true }, T0 + 3)
+    expect(leased(q.acquire({ cls: 'batch' }, T0 + 4)).name).toBe('EngineBatch-0')
+    expect(b.name).toBe('EngineBatch-0')
   })
 })
 
