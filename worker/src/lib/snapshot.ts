@@ -63,7 +63,17 @@ export const FAILED_BACKOFF_MS = 10 * 60_000
  * often, at most MAX_FOLLOWUPS times.
  */
 export const FOLLOWUP_DELAY_S = 120
-export const MAX_FOLLOWUPS = 10
+/**
+ * While NAV history is still being backfilled, the first follow-ups come sooner (M17): backfills now take seconds, so
+ * a new user's full chart shouldn't wait two minutes. Then FOLLOWUP_DELAY_S. 12 follow-ups span ~20 min, as before.
+ */
+export const BACKFILL_FOLLOWUP_DELAYS_S = [15, 30, 60]
+export const MAX_FOLLOWUPS = 12
+
+/** Seconds before follow-up build number `followups` (0 = the first). */
+export function followupDelay(followups: number, backfilling: boolean): number {
+  return (backfilling && BACKFILL_FOLLOWUP_DELAYS_S[followups]) || FOLLOWUP_DELAY_S
+}
 /** Builds that fail (engine crash, NAV store down) are tried this often in all. */
 export const MAX_BUILD_ATTEMPTS = 3
 /** snapshot-prebuild covers households active in the last 7 days (§10.3), spreading their builds over 30 min. */
@@ -345,7 +355,8 @@ export async function runRebuild(env: Env, msg: RebuildMessage, now = Date.now()
     const stocksFollow = await afterBuildStocks(env, built.stocksWant ?? [], request.stocksWaiting, now)
     const followups = msg.followups ?? 0
     if ((request.refresh.length || request.pricesPending.length || stocksFollow) && followups < MAX_FOLLOWUPS) {
-      return { outcome: 'built', requeue: { msg: { household_id: hid, force: true, followups: followups + 1 }, delay: FOLLOWUP_DELAY_S } }
+      const delay = followupDelay(followups, request.refresh.length > 0)
+      return { outcome: 'built', requeue: { msg: { household_id: hid, force: true, followups: followups + 1 }, delay } }
     }
     return { outcome: 'built' }
   } catch (err) {
