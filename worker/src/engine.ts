@@ -85,7 +85,12 @@ abstract class EngineContainer extends DurableObject<Env> {
         return
       }
       console.warn('engine_reset', { cls, reason: 'running_but_unresponsive' })
-      await withDeadline(container.destroy(), DESTROY_TIMEOUT_MS, 'destroy').catch(() => undefined)
+      const destroyed = await withDeadline(container.destroy(), DESTROY_TIMEOUT_MS, 'destroy').then(() => true, () => false)
+      if (!destroyed || container.running) {
+        // start() would only throw "already running"; the pool cools this slot down and uses another (M17).
+        console.error('engine_start_failed', { cls, phase: 'destroy', ms: DESTROY_TIMEOUT_MS, error: 'EngineStartError' })
+        throw new EngineStartError('an unresponsive container could not be destroyed')
+      }
     }
     const t0 = Date.now()
     let phase = 'start'

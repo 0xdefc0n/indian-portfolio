@@ -30,6 +30,11 @@ export const REASK_S = 5
  * 10 in parallel: 366 queued jobs drained at ~6.6/s. The measured rate replaces it as soon as there is one.
  */
 export const DEFAULT_DRAIN_PER_S = 6
+/**
+ * How long a slot whose engine failed is avoided. M17: one production container stayed "running" but dead for over
+ * 15 minutes while the other slots started fine, and fill-first kept choosing it.
+ */
+export const BROKEN_COOLDOWN_MS = 10 * 60_000
 
 export interface Lease {
   id: string
@@ -40,6 +45,11 @@ export interface SlotState {
   lease: Lease | null
   /** Last time a job started or ended on this slot (ms), 0 if never. */
   lastUsed: number
+  /**
+   * Until when this slot is avoided (ms): its engine didn't start, didn't answer, or timed out (M17). Picked only when
+   * no other slot is free.
+   */
+  brokenUntil?: number
 }
 
 export interface ClassState {
@@ -109,6 +119,8 @@ export interface ReleaseInfo {
   ok: boolean
   /** false for probes such as /api/health, which shouldn't move the job-time average. */
   record?: boolean
+  /** The engine itself failed (no start, no answer, timeout), not the job: the slot cools down for BROKEN_COOLDOWN_MS. */
+  broken?: boolean
 }
 
 export interface ClassStatus {
@@ -222,7 +234,13 @@ export class PoolCore {
       const slot = st.slots.find((s) => s.lease?.id === leaseId)
       if (!slot) continue
       slot.lease = null
-      slot.lastUsed = now
+      if (info.broken) {
+        slot.brokenUntil = now + BROKEN_COOLDOWN_MS
+        slot.lastUsed = 0 // not warm: fill-first must not prefer it
+      } else {
+        slot.lastUsed = now
+        if (info.ok) delete slot.brokenUntil
+      }
       if (info.ok && info.record !== false && info.duration_ms > 0) {
         st.avgMs = st.jobs === 0 ? info.duration_ms : st.avgMs * (1 - AVG_ALPHA) + info.duration_ms * AVG_ALPHA
         st.jobs++
@@ -273,13 +291,19 @@ export class PoolCore {
     const st = this.state[cls]
     const cap = this.caps[cls]
     let firstFree: number | null = null
+    let firstBroken: number | null = null
     for (let i = 0; i < cap; i++) {
       const slot = st.slots[i]
       if (slot?.lease) continue
+      if (slot?.brokenUntil && slot.brokenUntil > now) {
+        firstBroken ??= i
+        continue
+      }
       if (slot && isWarm(slot, now)) return i
       firstFree ??= i
     }
-    return firstFree
+    // A cooling slot only when nothing else is free: one more try beats refusing the job.
+    return firstFree ?? firstBroken
   }
 
   private slot(st: ClassState, index: number): SlotState {

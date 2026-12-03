@@ -36,7 +36,8 @@ export async function withEngine<T>(
     ok = true
     return { ok: true, slot: lease.name, value }
   } finally {
-    await pool.release(lease.lease_id, { duration_ms: Date.now() - started, ok, record: opts.record })
+    // fn only calls the engine, so a throw means the engine didn't start or answer.
+    await pool.release(lease.lease_id, { duration_ms: Date.now() - started, ok, record: opts.record, broken: !ok })
   }
 }
 
@@ -85,26 +86,31 @@ export async function acquireEngine(env: Env, opts: AcquireOptions): Promise<Eng
   return r.ok ? { ...r, cls: opts.cls, started: Date.now() } : r
 }
 
-/** Give a slot back without using it. */
-export async function releaseLease(env: Env, lease: EngineLease, ok = false): Promise<void> {
-  await enginePool(env).release(lease.lease_id, { duration_ms: Date.now() - lease.started, ok, record: ok })
+/** Give a slot back. `broken`: the engine itself failed (no start, no answer, timeout), so the slot cools down. */
+export async function releaseLease(env: Env, lease: EngineLease, ok = false, broken = false): Promise<void> {
+  await enginePool(env).release(lease.lease_id, { duration_ms: Date.now() - lease.started, ok, record: ok, broken })
 }
 
 /** Parse one verified PDF on a held EngineFast slot. The lease is always released, also when this throws. */
 export async function parseOnLease(env: Env, lease: EngineLease, req: ParseRequest): Promise<EngineParse> {
   let ok = false
+  let answered = false // the engine replied (even with an error about the statement): not an engine fault
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const engine = engineNamespace(env, 'fast').getByName(lease.name)
     const timeout = new Promise<EngineParse>((done) => {
       timer = setTimeout(() => done({ ok: false, code: 'parse_timeout' }), PARSE_TIMEOUT_MS)
     })
-    const res = await Promise.race([callParse(env, engine, req), timeout])
+    const call = callParse(env, engine, req).then((r) => {
+      answered = true
+      return r
+    })
+    const res = await Promise.race([call, timeout])
     ok = res.ok
     return res
   } finally {
     clearTimeout(timer)
-    await releaseLease(env, lease, ok)
+    await releaseLease(env, lease, ok, !answered)
   }
 }
 
@@ -165,18 +171,23 @@ export type EngineBuild =
  */
 export async function buildOnLease(env: Env, lease: EngineLease, body: string): Promise<EngineBuild> {
   let ok = false
+  let answered = false // the engine replied (even with a build error): not an engine fault
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const engine = engineNamespace(env, 'batch').getByName(lease.name)
     const timeout = new Promise<EngineBuild>((done) => {
       timer = setTimeout(() => done({ ok: false, code: 'build_timeout' }), BUILD_TIMEOUT_MS)
     })
-    const res = await Promise.race([callBuild(env, engine, body), timeout])
+    const call = callBuild(env, engine, body).then((r) => {
+      answered = true
+      return r
+    })
+    const res = await Promise.race([call, timeout])
     ok = res.ok
     return res
   } finally {
     clearTimeout(timer)
-    await releaseLease(env, lease, ok)
+    await releaseLease(env, lease, ok, !answered)
   }
 }
 
