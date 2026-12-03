@@ -36,6 +36,15 @@ Without the bot token or chat id nothing goes to Telegram, and every alert is st
   the owner's approval and allows only `main`. The job builds the web app with `SITE_ENV=production` (the only
   indexable build), migrates both D1s and deploys. Its health check may be challenged by Bot Fight Mode (a warning,
   not a failure); then check `https://pocketfolio.in/api/health` from a browser.
+- **Market data seeded from staging** (owner, 2026-12-03): public data only, `INSERT OR IGNORE` so production's own
+  rows stayed. Copied: `scheme`, `nav` (+ `nav_backfill`, `nav_anomaly`), `market_day`, `market_holiday`,
+  `holiday_run`, `corp_action`, `nse_symbol`, `index_level`, `metal_rate`, `fund_portfolio`, and the R2 `market/`
+  files production lacked (40). `corp_state` took staging's backfill and symbol times (no NSE re-scrape from 2010) and a
+  version bump. Not copied: tracked lists (`tracked_scheme`, `tracked_equity`), scores, `stock_match`, run logs, locks
+  and state counters, so production tracks only its own users' funds.
+- **Engine start-up** (M17 fixes): the outbound route is registered before `start()`; a container reported as running
+  must answer `/health` in 5 s or is replaced; a slot whose engine failed cools down for 10 minutes. Log lines:
+  `engine_started`, `engine_start_failed` (with `phase`), `engine_reset`.
 - **No workers.dev URL** for production: it would be a copy outside the zone's protections and could be indexed.
 - **From India, the zone is served from Marseille** (cf-ray `MRS`, 2026-12-03), while Cloudflare's own site answers
   from Mumbai: the zone's plan routes Indian visitors through Europe. Each D1 query is then a round trip to `apac`.
