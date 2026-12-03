@@ -28,6 +28,7 @@ import {
 } from "@/components/overview"
 import { Segmented } from "@/components/ui/segmented"
 import { OpenFundContext } from "@/lib/fund-context"
+import { onMembersChanged } from "@/lib/members-dialog"
 import {
   api, type Daily, type Holding, isOffline, type MarketStatus, type Me, type Member, type Portfolio, SignedOut, type StockCost, waitForPortfolio,
 } from "@/lib/api"
@@ -178,6 +179,10 @@ export default function App({ me }: { me: Me }) {
   }, [])
   useEffect(load, [load])
   useReloadWhenOnline(load, offline)
+  // A rename, delete or upload in the Members popup changes what the dashboard shows.
+  const reloadAssets = useRef(assets.reload)
+  reloadAssets.current = assets.reload
+  useEffect(() => onMembersChanged(() => { load(); reloadAssets.current() }), [load])
 
   // Home-screen shortcuts (manifest "shortcuts"): ?view=today and ?action=add-statement, read once.
   const [shortcut] = useState(() => {
@@ -666,7 +671,7 @@ export default function App({ me }: { me: Me }) {
 
             {tab === "insights" && (
               <>
-                <PageTitle title="Insights" detail="Worked out from the uploaded statements" />
+                <PageTitle title="Analytics" detail="Worked out from the uploaded statements" />
 
                 <Panel title="Allocation" aside={`${view.allSlices.length} categories`}>
                   {/* the donut by category on the left; asset class and fund house stacked beside it */}

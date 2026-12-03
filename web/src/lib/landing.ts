@@ -10,7 +10,7 @@ export const HERO_SUB =
   "Upload each person's statement from CAMS, KFintech or CDSL, or a file from their broker. You'll see their mutual funds, shares, deposits and gold together, valued at today's prices. Nobody else in the family has to install anything."
 export const HERO_SUB_PHONE =
   "Upload each person's statement from CAMS, KFintech or CDSL, or a file from their broker, and see their funds, shares, deposits and gold together. Nobody else has to install anything."
-export const HERO_NOTE = "Sign in with Google or a one-time email link. Nothing to install."
+export const HERO_NOTE = "Free forever. Sign in with Google or a one-time email link."
 
 export const DESCRIPTION =
   "See your whole family's mutual funds, shares, FDs, PPF, EPF and gold in one place. Upload each person's CAMS, KFintech or CDSL statement; only you sign in."
@@ -146,8 +146,8 @@ export const LANDING_FAQ: readonly { q: string; a: string }[] = [
     a: "The PDF is read and then deleted. What we keep is encrypted with a key made for your family alone, and nobody at PocketFolio looks at portfolios. Settings lets you download everything or delete your account, which destroys the key.",
   },
   {
-    q: "Is it free? How do you make money?",
-    a: "PocketFolio is free to use today. Later, some extra features may become paid; we will say which before that happens. We don't earn from selling funds, showing ads or sharing your data.",
+    q: "Do I have to pay anything to use PocketFolio?",
+    a: "No. PocketFolio is completely free, with every feature included. There's no subscription, no trial and no card to add. Track your whole family's wealth for as long as you like.",
   },
   {
     q: "Do you read my email or SMS, or link my bank?",

@@ -1,4 +1,4 @@
-// Avatar menu in the header (plan §13 item 8): Members, Settings, Install PocketFolio (when this browser can, §13A.2),
+// Avatar menu in the header (plan §13 item 8): Members (a popup), Settings, Install PocketFolio (when this browser can, §13A.2),
 // Sign out.
 import { DownloadIcon, LogOutIcon, SettingsIcon, UsersIcon } from "lucide-react"
 import { useState } from "react"
@@ -8,6 +8,7 @@ import { useLocation } from "wouter"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { openMembers } from "@/lib/members-dialog"
 import { installFromMenu, useInstall } from "@/lib/pwa"
 import { auth, type Me } from "@/lib/api"
 
@@ -45,7 +46,7 @@ export function AccountMenu({ me }: { me: Me }) {
           <span className="truncate font-normal">{me.user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => navigate("/members")} className="py-2">
+        <DropdownMenuItem onSelect={() => openMembers()} className="py-2">
           <UsersIcon /> Members
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => navigate("/settings")} className="py-2">

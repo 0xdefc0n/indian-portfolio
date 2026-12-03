@@ -110,8 +110,43 @@ export async function takeSink(env: SinkEnv, to: string): Promise<SinkedEmail | 
 
 // ─── Templates ──────────────────────────────────────────────────────────────────────────────────────────────────
 // Plain on purpose (§7.3): no portfolio data, only the link, the code, the expiry and "didn't ask? ignore it".
+// Design system v2 (§13), light theme: warm paper background, a white card with the gold hairline, the wordmark with
+// "folio" on its gold block, and a gold button. Inline styles and tables only, for email clients. Geist leads the font
+// stack; nothing is loaded from a server (no web font, no images), so opening an email tells nobody anything.
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
+
+const C = { paper: '#F5F3EE', card: '#FFFFFF', ink: '#16150F', muted: '#5F5A4F', gold: '#D9A847', goldHi: '#EBC679', goldInk: '#1C1406', line: '#E8E5DE' }
+const SANS = "'Geist','Geist Variable',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+const MONO = "'Geist Mono','Geist Mono Variable',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+
+const goldFill = `background-color:${C.gold};background-image:linear-gradient(180deg,${C.goldHi},${C.gold})`
+
+/** "Pocket" plus "folio" on its gold block, as text: images are often blocked, and SVG doesn't show in Gmail. */
+const wordmark = `<span style="font-size:17px;font-weight:600;letter-spacing:-0.2px;color:${C.ink}">Pocket</span><span style="display:inline-block;margin-left:2px;padding:1px 6px 2px;border-radius:6px;${goldFill};font-size:17px;font-weight:600;letter-spacing:-0.2px;color:${C.goldInk}">folio</span>`
+
+const button = (label: string, href: string) =>
+  `<tr><td style="padding-top:24px"><a href="${esc(href)}" style="display:inline-block;${goldFill};color:${C.goldInk};text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:12px">${esc(label)}</a></td></tr>`
+
+const para = (html: string, size = 15) => `<tr><td style="padding-top:16px;font-size:${size}px;line-height:1.55;color:${C.muted}">${html}</td></tr>`
+
+/** The card every email uses: wordmark, title, then the rows given. */
+function layout(title: string, rows: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"></head>
+<body style="margin:0;padding:32px 16px;background:${C.paper};font-family:${SANS};color:${C.ink};-webkit-font-smoothing:antialiased">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.paper}"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px">
+<tr><td style="padding:0 4px 18px">${wordmark}</td></tr>
+<tr><td style="background:${C.card};border:1px solid ${C.line};border-radius:24px;overflow:hidden">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="height:1px;line-height:1px;font-size:0;background-image:linear-gradient(90deg,transparent,${C.gold},transparent)">&nbsp;</td></tr>
+<tr><td style="padding:30px 28px 32px;font-family:${SANS}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-0.4px;color:${C.ink}">${esc(title)}</td></tr>
+${rows}
+</table></td></tr></table></td></tr>
+<tr><td style="padding:18px 4px 0;font-size:12px;line-height:1.5;color:${C.muted}">Your whole family's wealth, in one place.</td></tr>
+</table></td></tr></table></body></html>`
+}
 
 export function loginEmail(job: LoginEmailJob, minutes: number): OutgoingEmail {
   const subject = "Sign in to PocketFolio" // no code here: subjects show on lock screens and in previews
@@ -125,32 +160,18 @@ export function loginEmail(job: LoginEmailJob, minutes: number): OutgoingEmail {
     `The link and the code work once and expire in ${minutes} minutes.`,
     "If you didn't ask to sign in, ignore this email. Nobody can sign in without it.",
   ].join('\n')
-  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#F2F3F7;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#12141C">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#FFFFFF;border-radius:22px;padding:28px">
-<tr><td style="font-size:15px;font-weight:600">PocketFolio</td></tr>
-<tr><td style="padding-top:20px;font-size:20px;font-weight:600">Sign in to PocketFolio</td></tr>
-<tr><td style="padding-top:20px"><a href="${esc(job.link)}" style="display:inline-block;background:#3D4DB7;color:#FFFFFF;text-decoration:none;font-weight:500;font-size:14px;padding:10px 18px;border-radius:10px">Sign in</a></td></tr>
-<tr><td style="padding-top:24px;font-size:14px;color:#5B6176">Or enter this code in the app:</td></tr>
-<tr><td style="padding-top:6px;font-size:28px;font-weight:600;letter-spacing:6px;font-family:ui-monospace,Menlo,monospace">${esc(job.otp)}</td></tr>
-<tr><td style="padding-top:24px;font-size:13px;color:#5B6176">The link and the code work once and expire in ${minutes} minutes. If you didn't ask to sign in, ignore this email. Nobody can sign in without it.</td></tr>
-</table></td></tr></table></body></html>`
+  const html = layout(subject, [
+    button('Sign in', job.link),
+    `<tr><td style="padding-top:28px;font-size:14px;color:${C.muted}">Or enter this code in the app:</td></tr>`,
+    `<tr><td style="padding-top:10px"><span style="display:inline-block;padding:10px 16px;border-radius:12px;background:${C.paper};border:1px solid ${C.line};font-family:${MONO};font-size:28px;font-weight:600;letter-spacing:6px;color:${C.ink}">${esc(job.otp)}</span></td></tr>`,
+    para(`The link and the code work once and expire in ${minutes} minutes. If you didn't ask to sign in, ignore this email. Nobody can sign in without it.`, 13),
+  ].join('\n'))
   return { to: job.to, subject, html, text }
 }
 
 /** The same card as the sign-in email, with paragraphs and an optional button. */
-function plainHtml(title: string, paragraphs: string[], button?: { label: string; href: string }): string {
-  const rows = paragraphs.map((p) => `<tr><td style="padding-top:16px;font-size:14px;line-height:1.5;color:#5B6176">${esc(p)}</td></tr>`).join('')
-  const cta = button
-    ? `<tr><td style="padding-top:20px"><a href="${esc(button.href)}" style="display:inline-block;background:#3D4DB7;color:#FFFFFF;text-decoration:none;font-weight:500;font-size:14px;padding:10px 18px;border-radius:10px">${esc(button.label)}</a></td></tr>`
-    : ''
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#F2F3F7;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#12141C">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#FFFFFF;border-radius:22px;padding:28px">
-<tr><td style="font-size:15px;font-weight:600">PocketFolio</td></tr>
-<tr><td style="padding-top:20px;font-size:20px;font-weight:600">${esc(title)}</td></tr>
-${rows}${cta}
-</table></td></tr></table></body></html>`
+function plainHtml(title: string, paragraphs: string[], btn?: { label: string; href: string }): string {
+  return layout(title, paragraphs.map((p) => para(esc(p))).join('\n') + (btn ? button(btn.label, btn.href) : ''))
 }
 
 const SUPPORT = 'support@pocketfolio.in'

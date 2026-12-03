@@ -10,7 +10,7 @@ export const TABS = [
   { id: "overview", label: "Overview", short: "Overview", Icon: LayoutGridIcon },
   { id: "assets", label: "Assets", short: "Assets", Icon: WalletIcon },
   { id: "transactions", label: "Transactions", short: "Activity", Icon: ArrowLeftRightIcon },
-  { id: "insights", label: "Insights", short: "Insights", Icon: LightbulbIcon },
+  { id: "insights", label: "Analytics", short: "Analytics", Icon: LightbulbIcon },
   // M27: the FIRE calculator on the family's real numbers (plan §21.3)
   { id: "fire", label: "FIRE", short: "FIRE", Icon: FlameIcon },
 ] as const

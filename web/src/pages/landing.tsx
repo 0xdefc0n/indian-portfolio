@@ -520,7 +520,7 @@ function Closing() {
       <Glow className="top-5 left-9" />
       <div className={cn("glass-hero dot-texture reveal relative rounded-[28px] px-12 py-16 text-center", boxOnDesktop, "max-md:p-0")}>
         <h2 id="closing" className="mx-auto max-w-[720px] text-[30px] leading-tight font-semibold tracking-[-0.02em] md:text-[40px]">See your family's wealth in one place</h2>
-        <p className="mx-auto mt-3 max-w-[560px] text-base leading-normal text-muted-foreground md:mt-3.5 md:text-[17px]">Start with one statement. Add the others when you have them.</p>
+        <p className="mx-auto mt-3 max-w-[560px] text-base leading-normal text-muted-foreground md:mt-3.5 md:text-[17px]">Free forever, for the whole family. Start with one statement and add the others when you have them.</p>
         <div className="mt-6 flex flex-col justify-center gap-1.5 md:mt-8 md:flex-row md:flex-wrap md:gap-3">
           <Link href="/login" className={goldButton}>Get started free</Link>
         </div>
