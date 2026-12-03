@@ -15,6 +15,8 @@ glass cards, dark first with the theme toggle. No new colours: the security stri
 - **Headline:** "Your whole family's wealth, in one place." This was the board's default of the three "wealth" versions
   of option A. The alternatives were "Your family's wealth, in one private dashboard." and "One place for your whole
   family's wealth."
+  **Change (2026-12-03, SEO pass):** now "Track your whole family's wealth in one place." Google India autocomplete
+  shows "track all investments in one place" as a common search; the old headline had no search phrase in it.
 - **One call to action:** "Get started free" (gold), plus "See a demo family", which scrolls to the demo card. This is
   used in the hero and in the closing section. Google and the email link are offered on `/login`, not on the landing
   page. The header keeps a small "Sign in" link.
@@ -50,6 +52,12 @@ glass cards, dark first with the theme toggle. No new colours: the security stri
   **Correction (2026-12-02, M26):** statements issued by NSDL aren't read yet (plan §20 lists an NSDL CAS parser as
   later); a CDSL statement is read, including any NSDL accounts listed in it. Until an NSDL parser exists, M25b says
   "from CAMS, KFintech or CDSL, or a file from their broker" instead of "CAMS, KFintech, NSDL or CDSL".
+  **Change (2026-12-03, SEO pass):** the sub is now "Upload each person's mutual fund and demat statements, and add
+  FDs, PPF and gold. You'll see the whole family's portfolio at today's value, with XIRR, asset allocation, sectors and
+  the stocks inside your funds." (phone: "…and add FDs and gold. See the whole family's portfolio with XIRR and asset
+  allocation."). It uses the words people search for (mutual fund, demat, FDs, PPF, XIRR, asset allocation), names only
+  what the dashboard shows, and drops the registrar names (they stay in How it works, the FAQ and the description).
+  "Nobody else has to install anything" went too; the FAQ answers whether family members need an account.
 - **Under the hero buttons:** "Sign in with Google or a one-time email link. Nothing to install."
 - **Security strip.** Every point is something the code already does; the strip never claims more:
   - AES-256 encryption, with a separate key for each family.

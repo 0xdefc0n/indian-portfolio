@@ -3,13 +3,13 @@
 // Every person and figure here is made up. Copy rules: say "wealth", state facts plainly, never invent proof points.
 import { DEFAULTS, fiAgeAtPace, type FireInputs, fireNumber, requiredSip, sanitize } from "./fire"
 
-export const HEADLINE = "Your whole family's wealth, in one place."
+export const HEADLINE = "Track your whole family's wealth in one place."
 
 /** NSDL-issued statements aren't read yet (plan §20); a CDSL statement is, NSDL accounts in it included (M26). */
 export const HERO_SUB =
-  "Upload each person's statement from CAMS, KFintech or CDSL, or a file from their broker. You'll see their mutual funds, shares, deposits and gold together, valued at today's prices. Nobody else in the family has to install anything."
+  "Upload each person's mutual fund and demat statements, and add FDs, PPF and gold. You'll see the whole family's portfolio at today's value, with XIRR, asset allocation, sectors and the stocks inside your funds."
 export const HERO_SUB_PHONE =
-  "Upload each person's statement from CAMS, KFintech or CDSL, or a file from their broker, and see their funds, shares, deposits and gold together. Nobody else has to install anything."
+  "Upload each person's mutual fund and demat statements, and add FDs and gold. See the whole family's portfolio with XIRR and asset allocation."
 export const HERO_NOTE = "Free forever. Sign in with Google or a one-time email link."
 
 export const DESCRIPTION =
