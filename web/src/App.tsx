@@ -666,7 +666,7 @@ export default function App({ me }: { me: Me }) {
 
             {tab === "insights" && (
               <>
-                <PageTitle title="Insights" detail="Worked out from the uploaded statements" />
+                <PageTitle title="Analytics" detail="Worked out from the uploaded statements" />
 
                 <Panel title="Allocation" aside={`${view.allSlices.length} categories`}>
                   {/* the donut by category on the left; asset class and fund house stacked beside it */}
