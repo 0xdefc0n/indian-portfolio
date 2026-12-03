@@ -3,10 +3,10 @@
 import { CircleAlertIcon, Loader2Icon, RotateCcwIcon, XIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { useLocation } from "wouter"
 
 import { Button } from "@/components/ui/button"
 import { type AddedStatement, api, type Job, jobMessage, SignedOut } from "@/lib/api"
+import { openMembers } from "@/lib/members-dialog"
 import { queueLine, type QueueView } from "@/lib/queue"
 
 /**
@@ -165,7 +165,6 @@ const SEEN_KEY = "pf.failedJobsSeen"
  * job ids it showed (ids only) in localStorage.
  */
 export function FailedJobNotices() {
-  const [, navigate] = useLocation()
   useEffect(() => {
     let stop = false
     api.jobs().then(
@@ -181,7 +180,7 @@ export function FailedJobNotices() {
         for (const j of fresh) {
           toast.error("A statement couldn't be added", {
             description: jobMessage(j.error_code),
-            action: { label: "Try again", onClick: () => navigate("/members?add=1") },
+            action: { label: "Try again", onClick: () => openMembers({ add: true }) },
             duration: 10_000,
           })
         }
@@ -193,7 +192,7 @@ export function FailedJobNotices() {
     return () => {
       stop = true
     }
-  }, [navigate])
+  }, [])
   return null
 }
 

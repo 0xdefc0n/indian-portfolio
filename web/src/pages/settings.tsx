@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, ApiFailure, auth, type Device, type Me, SignedOut, type Usage, type UsageItem } from "@/lib/api"
+import { openMembers } from "@/lib/members-dialog"
 import { installFromMenu, useInstall } from "@/lib/pwa"
 
 const CONFIRM_WORD = "DELETE"
@@ -301,16 +302,17 @@ export function SettingsPage({ me }: { me: Me }) {
         </Panel>
 
         <Panel title="Family members">
-          <Link
-            href="/members"
-            className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+          <button
+            type="button"
+            onClick={() => openMembers()}
+            className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >
             <span>
               <span className="font-medium">Manage members</span>
               <span className="block text-muted-foreground">Rename people or remove them and their statements.</span>
             </span>
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-          </Link>
+          </button>
         </Panel>
 
         <UsagePanel />

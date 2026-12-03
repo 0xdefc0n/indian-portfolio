@@ -1,6 +1,6 @@
-// /members (plan §13 item 6): everyone whose statements are in the household. Rename, delete a member or one
+// The Members popup (plan §13 item 6): everyone whose statements are in the household. Rename, delete a member or one
 // statement, and add statements here; members themselves are created from statements (D19). Each member's FD, PPF
-// and EPF (M19) are listed below their statements, with Add.
+// and EPF (M19) are listed below their statements, with Add. It opens over the current page (lib/members-dialog.ts).
 import { FileTextIcon, Loader2Icon, PencilIcon, Trash2Icon, UsersIcon } from "lucide-react"
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
@@ -9,8 +9,6 @@ import { type AddPick, AddAssetDialog, AddAssetTrigger, type Have } from "@/comp
 import { type AssetDialogState, AssetDialogs, type AssetGroup } from "@/components/asset-dialogs"
 import { AddAssetButton, FixedIncomeList } from "@/components/fixed-income"
 import { ProcessingList } from "@/components/jobs"
-import { PageShell } from "@/components/app-header"
-import { PageTitle } from "@/components/panel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -18,9 +16,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SamePerson } from "@/components/statement-upload"
-import { api, type BrokerHoldings, type Me, type MemberSummary, SignedOut, type StatementKind, type Tradebook } from "@/lib/api"
+import { api, type BrokerHoldings, type MemberSummary, SignedOut, type StatementKind, type Tradebook } from "@/lib/api"
 import { day } from "@/lib/format"
 import { type AssetRow, useAssets, valued } from "@/lib/assets"
+import { closeMembers, membersChanged, useMembersDialog } from "@/lib/members-dialog"
 import { useJobs } from "@/lib/use-jobs"
 
 const KIND_LABEL: Record<StatementKind, string> = { CDSL: "CDSL eCAS", CAMS: "CAMS", KFINTECH: "KFintech" }
@@ -273,7 +272,7 @@ function MemberCard({ member, onRename, onDelete, onDeleteStatement, assets, fil
 
 function EmptyMembers({ onAdd }: { onAdd: () => void }) {
   return (
-    <div className="mx-auto mt-16 max-w-md text-center">
+    <div className="mx-auto my-6 max-w-md text-center">
       <div className="mx-auto mb-6 grid size-14 place-items-center rounded-2xl bg-surface ring-1 ring-border">
         <UsersIcon className="size-6 text-primary" />
       </div>
@@ -288,7 +287,7 @@ function EmptyMembers({ onAdd }: { onAdd: () => void }) {
   )
 }
 
-export function MembersPage({ me }: { me: Me }) {
+function MembersBody({ startAdd }: { startAdd: boolean }) {
   const [members, setMembers] = useState<MemberSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<MemberSummary | null>(null)
@@ -308,21 +307,19 @@ export function MembersPage({ me }: { me: Me }) {
   }, [])
   useEffect(load, [load])
   useEffect(loadFiles, [loadFiles])
-  // Queued uploads: a finished one reloads the members (plan §13 item 5).
-  const { jobs, refresh: refreshJobs } = useJobs(load)
-  const reload = useCallback(() => { load(); loadFiles(); refreshJobs() }, [load, loadFiles, refreshJobs])
-  // "Try again" (here, or in the failed-upload toast: /members?add=1) opens Add asset on the statement upload.
-  const [add, setAdd] = useState<AddPick | "list" | null>(() => new URLSearchParams(window.location.search).get("add") === "1" ? "mf" : null)
-  useEffect(() => {
-    if (add && window.location.search) window.history.replaceState(null, "", window.location.pathname)
-  }, [add])
+  // Queued uploads: a finished one reloads the members (plan §13 item 5), and the page behind the popup.
+  const { jobs, refresh: refreshJobs } = useJobs(() => { load(); membersChanged() })
+  const reload = useCallback(() => { load(); loadFiles(); refreshJobs(); membersChanged() }, [load, loadFiles, refreshJobs])
+  // "Try again" (here, or in the failed-upload toast) opens Add asset on the statement upload.
+  const [add, setAdd] = useState<AddPick | "list" | null>(startAdd ? "mf" : null)
 
   // FD, PPF and EPF (M19), gold, silver and SGBs (M29), valued in the browser with the shared calculator.
   const assets = useAssets()
+  const reloadAssets = useCallback(() => { assets.reload(); membersChanged() }, [assets])
   const rows = useMemo(() => valued(assets.assets ?? [], assets.rates), [assets.assets, assets.rates])
   const [assetDlg, setAssetDlg] = useState<AssetDialogState>(null)
   const pick = useMemo(() => (members ?? []).map((m) => ({ id: m.id, name: displayName(m) })), [members])
-  // what's here already, for the Add asset list (this page has statements, not holdings: CAMS / KFintech → funds, CDSL → shares)
+  // what's here already, for the Add asset list (this list has statements, not holdings: CAMS / KFintech → funds, CDSL → shares)
   const have = useMemo<Have>(() => {
     const h: Have = { counting: "statements" }
     for (const m of members ?? []) for (const st of m.statements) {
@@ -334,20 +331,25 @@ export function MembersPage({ me }: { me: Me }) {
   }, [members, assets.assets])
   const unassigned = rows.filter((r) => !r.member_id || !members?.some((m) => m.id === r.member_id))
   const section = (memberId: string | null, list: AssetRow[]) => (
-    <AssetSection rows={list} onAdd={(group) => setAssetDlg({ kind: "add", member: memberId, group })} onAction={setAssetDlg} onChanged={assets.reload} />
+    <AssetSection rows={list} onAdd={(group) => setAssetDlg({ kind: "add", member: memberId, group })} onAction={setAssetDlg} onChanged={reloadAssets} />
   )
 
   const n = members?.length ?? 0
   return (
-    <PageShell me={me}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageTitle title="Members" detail={members && n ? `${n} ${n === 1 ? "person" : "people"} in your family portfolio` : undefined} />
+    <>
+      <div className="flex items-center justify-between gap-3 pr-10">
+        <DialogHeader className="min-w-0 flex-1">
+          <DialogTitle className="text-xl font-semibold tracking-tight">Members</DialogTitle>
+          <DialogDescription>
+            {members && n ? `${n} ${n === 1 ? "person" : "people"} in your family portfolio` : "Everyone whose statements you've added"}
+          </DialogDescription>
+        </DialogHeader>
         {members && n > 0 && <AddAssetTrigger onClick={() => setAdd("list")} />}
       </div>
       <ProcessingList jobs={jobs} onRetry={() => setAdd("mf")} onChange={reload} />
       {error && (
         <p className="rounded-xl bg-surface p-4 text-sm text-loss ring-1 ring-border" role="alert">
-          Couldn't load members: {error}. Reload to try again.
+          Couldn't load members: {error}. Close this and try again.
         </p>
       )}
       {!members && !error && (
@@ -376,17 +378,29 @@ export function MembersPage({ me }: { me: Me }) {
         <section className="glass rounded-[24px] p-5 sm:p-6" aria-label="Not filed under a member">
           <h2 className="text-[15px] font-semibold tracking-tight">Not filed under a member</h2>
           <p className="mt-1 text-sm text-muted-foreground">Added before any statement. Edit one to pick whose it is.</p>
-          <FixedIncomeList rows={unassigned} onAction={setAssetDlg} onChanged={assets.reload} />
+          <FixedIncomeList rows={unassigned} onAction={setAssetDlg} onChanged={reloadAssets} />
         </section>
       )}
-      <AssetDialogs state={assetDlg} members={pick} rates={assets.rates} onClose={() => setAssetDlg(null)} onSaved={assets.reload} onState={setAssetDlg} />
+      <AssetDialogs state={assetDlg} members={pick} rates={assets.rates} onClose={() => setAssetDlg(null)} onSaved={reloadAssets} onState={setAssetDlg} />
       <AddAssetDialog trigger={null} open={!!add} start={add && add !== "list" ? add : undefined} onOpenChange={(o) => { if (!o) setAdd(null) }}
-        onAdded={reload} onAssetSaved={assets.reload} members={pick} rates={assets.rates} have={have} />
-      <RenameDialog key={`r-${renaming?.id}`} member={renaming} onClose={() => setRenaming(null)} onDone={() => { setRenaming(null); load() }} />
+        onAdded={reload} onAssetSaved={reloadAssets} members={pick} rates={assets.rates} have={have} />
+      <RenameDialog key={`r-${renaming?.id}`} member={renaming} onClose={() => setRenaming(null)} onDone={() => { setRenaming(null); load(); membersChanged() }} />
       <DeleteDialog key={`d-${deleting?.id}`} member={deleting} assets={rows.filter((r) => r.member_id === deleting?.id).length} onClose={() => setDeleting(null)}
-        onDone={() => { setDeleting(null); load(); assets.reload() }} />
+        onDone={() => { setDeleting(null); load(); reloadAssets() }} />
       <DeleteStatementDialog key={`s-${deletingStatement?.statement.id}`} target={deletingStatement} onClose={() => setDeletingStatement(null)}
-        onDone={() => { setDeletingStatement(null); load() }} />
-    </PageShell>
+        onDone={() => { setDeletingStatement(null); load(); membersChanged() }} />
+    </>
+  )
+}
+
+/** Mounted once for the signed-in pages (root.tsx); openMembers() shows it. The list loads each time it opens. */
+export function MembersDialog() {
+  const { open, add } = useMembersDialog()
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && closeMembers()}>
+      <DialogContent className="max-h-[calc(100svh-2rem)] gap-5 overflow-y-auto p-5 sm:max-w-3xl sm:p-6">
+        <MembersBody startAdd={add} />
+      </DialogContent>
+    </Dialog>
   )
 }

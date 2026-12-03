@@ -3,7 +3,7 @@
 import { ThemeProvider } from "next-themes"
 import { StrictMode, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Route, Router, Switch } from "wouter"
+import { Route, Router, Switch, useLocation } from "wouter"
 
 import { FailedJobNotices } from "@/components/jobs"
 import { InstallSheet, OfflinePanel, ThemeColorSync, UpdatePrompt } from "@/components/pwa"
@@ -12,10 +12,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { deviceLine, isOffline, type Me, onSignedOutHome, SignedOut } from "@/lib/api"
 import { forgetMe, loadMe, signedInThisLoad } from "@/lib/me"
+import { openMembers, useMembersDialog } from "@/lib/members-dialog"
 import { countLaunch, useReloadWhenOnline } from "@/lib/pwa"
 import { LoginPage, VerifyLinkPage } from "@/pages/login"
 
-import { App, BlogIndexPage, BlogPostPage, ConsentPage, FirePage, LandingPage, LinkPage, MembersPage, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
+import { App, BlogIndexPage, BlogPostPage, ConsentPage, FirePage, LandingPage, LinkPage, MembersDialog, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
 
 
 /**
@@ -69,8 +70,27 @@ function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
     <>
       <Page me={me} />
       <FailedJobNotices />
+      <MembersPopup />
     </>
   )
+}
+
+/** The Members popup's code loads the first time it opens, then stays mounted so it can animate closed. */
+function MembersPopup() {
+  const { open } = useMembersDialog()
+  const [used, setUsed] = useState(open)
+  if (open && !used) setUsed(true)
+  return used ? <Suspense fallback={null}><MembersDialog /></Suspense> : null
+}
+
+/** /members was a page before the popup: old links and bookmarks open the popup on the dashboard. */
+function MembersLink() {
+  const [, navigate] = useLocation()
+  useEffect(() => {
+    openMembers({ add: new URLSearchParams(window.location.search).get("add") === "1" })
+    navigate("/", { replace: true })
+  }, [navigate])
+  return null
 }
 
 /**
@@ -117,7 +137,7 @@ export function Root({ ssrPath }: { ssrPath?: string }) {
                 <Route path="/blog" component={BlogIndexPage} />
                 <Route path="/blog/:slug" component={BlogPostPage} />
                 <Route path="/">{() => <Home ssrPath={ssrPath} />}</Route>
-                <Route path="/members">{() => <SignedIn page={MembersPage} />}</Route>
+                <Route path="/members" component={MembersLink} />
                 <Route path="/settings">{() => <SignedIn page={SettingsPage} />}</Route>
                 <Route path="/link">{() => <SignedIn page={LinkPage} />}</Route>
                 <Route component={NotFound} />
