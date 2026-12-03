@@ -5,7 +5,7 @@
 // can't tell whose it is, the form asks ("Whose is this?") and sends the file again with the answer. After a
 // statement makes a new member, a member made earlier from a broker file with the same name is offered as the same
 // person (SamePerson).
-import { CheckIcon, ChevronDownIcon, FileUpIcon, Loader2Icon } from "lucide-react"
+import { BookOpenIcon, CheckIcon, ChevronDownIcon, FileUpIcon, Loader2Icon } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -77,6 +77,16 @@ function Where({ title, list }: { title: string; list: [string, string][] }) {
 }
 
 const LINK = "-my-2 py-2 text-primary underline-offset-4 hover:underline"
+
+/** Our step-by-step blog post for getting this file, in a new tab so the dialog (and the chosen file) stays open. */
+function Guide({ slug, children }: { slug: string; children: React.ReactNode }) {
+  return (
+    <a className="-my-2 inline-flex w-fit items-center gap-1.5 py-2 text-xs text-primary underline-offset-4 hover:underline" href={`/blog/${slug}`} target="_blank" rel="noopener">
+      <BookOpenIcon className="size-3.5 shrink-0" />
+      {children}
+    </a>
+  )
+}
 
 type Problem = { message: string; hint?: string }
 type Phase = "uploading" | "reading" | "updating"
@@ -375,14 +385,17 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setProblem(null) }} />
         </label>
         {kind === "mf" ? (
-          <p className="text-xs text-muted-foreground">
-            A{" "}
-            <a className={LINK} href="https://www.camsonline.com" target="_blank" rel="noopener noreferrer">CAMS / KFintech</a>{" "}
-            statement has every fund with its full history: choose “Detailed” with the earliest start date to see
-            returns. A{" "}
-            <a className={LINK} href="https://www.cdslindia.com/CAS/LoginCAS.aspx" target="_blank" rel="noopener noreferrer">CDSL</a>{" "}
-            statement works too.
-          </p>
+          <>
+            <p className="text-xs text-muted-foreground">
+              A{" "}
+              <a className={LINK} href="https://www.camsonline.com" target="_blank" rel="noopener noreferrer">CAMS / KFintech</a>{" "}
+              statement has every fund with its full history: choose “Detailed” with the earliest start date to see
+              returns. A{" "}
+              <a className={LINK} href="https://www.cdslindia.com/CAS/LoginCAS.aspx" target="_blank" rel="noopener noreferrer">CDSL</a>{" "}
+              statement works too.
+            </p>
+            <Guide slug="download-mutual-fund-statement-cams-kfintech">How to download your CAMS or KFintech statement</Guide>
+          </>
         ) : broker ? (
           <>
             <p className="text-xs text-muted-foreground">
@@ -390,20 +403,24 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
               average buy price. A <span className="text-foreground">tradebook</span> adds the buy dates, for XIRR and tax.
               Read once and never kept: only the figures are saved, encrypted.
             </p>
+            <Guide slug="download-holdings-file-zerodha-groww-dhan">How to download your Zerodha, Groww or Dhan holdings statement</Guide>
             <Where title="Where to download a holdings statement" list={HOLDINGS_WHERE} />
             <Where title="Where to download a tradebook" list={TRADEBOOK_WHERE} />
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">
-            A{" "}
-            <a className={LINK} href="https://www.cdslindia.com/CAS/LoginCAS.aspx" target="_blank" rel="noopener noreferrer">CDSL</a>{" "}
-            eCAS lists every share and ETF in your demat account, with its funds. The password is usually the PAN in
-            capital letters. No CDSL statement?{" "}
-            <button type="button" className={LINK} onClick={() => pickSource("broker")}>Add a broker file</button>.
-            <span className="mt-2 flex flex-wrap items-center gap-2">
-              Fetching it for you with a CDSL OTP <Badge variant="secondary">Coming soon</Badge>
-            </span>
-          </p>
+          <>
+            <p className="text-xs text-muted-foreground">
+              A{" "}
+              <a className={LINK} href="https://www.cdslindia.com/CAS/LoginCAS.aspx" target="_blank" rel="noopener noreferrer">CDSL</a>{" "}
+              eCAS lists every share and ETF in your demat account, with its funds. The password is usually the PAN in
+              capital letters. No CDSL statement?{" "}
+              <button type="button" className={LINK} onClick={() => pickSource("broker")}>Add a broker file</button>.
+              <span className="mt-2 flex flex-wrap items-center gap-2">
+                Fetching it for you with a CDSL OTP <Badge variant="secondary">Coming soon</Badge>
+              </span>
+            </p>
+            <Guide slug="download-cdsl-statement">How to download your CDSL statement</Guide>
+          </>
         )}
       </div>
       {showPassword ? (

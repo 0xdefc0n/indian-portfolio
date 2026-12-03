@@ -104,7 +104,9 @@ export function compilePost(post: PostSource, published: ReadonlySet<string>, im
         const blog = /^\/blog\/([^/#?]+)/.exec(href)
         if (blog && !published.has(blog[1]!)) return text
         const t = title ? ` title="${escapeAttr(title)}"` : ""
-        return `<a href="${escapeAttr(href)}"${t}>${text}</a>`
+        // Another site opens in a new tab, so the reader keeps their place in the post.
+        const ext = /^https?:\/\//i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : ""
+        return `<a href="${escapeAttr(href)}"${t}${ext}>${text}</a>`
       },
       paragraph({ tokens }: Tokens.Paragraph) {
         // An image on its own line is a figure; its title ("…" after the file name) is the caption.

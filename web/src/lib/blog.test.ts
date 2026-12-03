@@ -76,8 +76,15 @@ describe("drafts never reach a build", () => {
     const html = compilePost(live, new Set(["download-cas"]))
     expect(html).not.toContain("/blog/other-post")
     expect(html).toContain("see the other post.")
-    expect(html).toContain('<a href="https://www.camsonline.com">CAMS</a>')
+    expect(html).toContain('<a href="https://www.camsonline.com" target="_blank" rel="noopener noreferrer">CAMS</a>')
     expect(compilePost(live, new Set(["download-cas", "other-post"]))).toContain('<a href="/blog/other-post">the other post</a>')
+  })
+
+  it("links to other sites open in a new tab; links within PocketFolio don't", () => {
+    const html = compilePost(post({}, "[CDSL](https://www.cdslindia.com/CAS/LoginCAS.aspx), [FAQ](/blog/x#faq) and [security](/security)."), new Set(["x"]))
+    expect(html).toContain('<a href="https://www.cdslindia.com/CAS/LoginCAS.aspx" target="_blank" rel="noopener noreferrer">CDSL</a>')
+    expect(html).toContain('<a href="/blog/x#faq">FAQ</a>')
+    expect(html).toContain('<a href="/security">security</a>')
   })
 })
 
