@@ -9,7 +9,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from . import equity, holidays, market, projection, stocks
-from .analysis import asset_class, category_from_sebi, member_analysis, scheme_info
+from .analysis import asset_class, category_from_sebi, member_analysis, scheme_info, scheme_name
 from .market import NavSeries
 
 CATEGORY_RULES: list[tuple[str, str]] = [
@@ -316,6 +316,14 @@ def _broker_asset_type(isin: str) -> str:
     return "mutual_fund" if isin.startswith("INF") else "equity_or_bond"
 
 
+def _listed_name(isin: str, name: str | None) -> str:
+    """A fund or ETF row from a broker file or tradebook: the scheme's own name when the ISIN is known. The file has
+    the exchange's short security name ('ICICIPRAMC - ICICISILVE'), which neither reads well nor says 'ETF'."""
+    if isin.startswith("INF") and (official := scheme_name(isin)):
+        return official
+    return name or isin
+
+
 def _broker_rows(files: list[dict], cdsl: dict | None, rta: dict | None) -> tuple[list[dict], dict[str, list[dict]], list[dict]]:
     """A member's broker holdings files → (rows to add to the merged holdings, buy prices by ISIN, notes).
 
@@ -338,7 +346,7 @@ def _broker_rows(files: list[dict], cdsl: dict | None, rta: dict | None) -> tupl
                 continue
             for h in f.get("holdings") or []:
                 if h.get("isin") and h["isin"] not in held:
-                    notes.setdefault(h["isin"], {"isin": h["isin"], "name": display_name(h.get("name") or h["isin"]),
+                    notes.setdefault(h["isin"], {"isin": h["isin"], "name": display_name(_listed_name(h["isin"], h.get("name"))),
                                                  "broker": f.get("broker_name") or f.get("broker"), "as_of": f.get("as_of")})
         return [], costs, sorted(notes.values(), key=lambda n: n["name"])
     rta_isins = {h["isin"] for h in (rta or {}).get("holdings", [])}
@@ -351,7 +359,7 @@ def _broker_rows(files: list[dict], cdsl: dict | None, rta: dict | None) -> tupl
                 continue
             r = rows.get(isin)
             if r is None:
-                rows[isin] = r = {"isin": isin, "raw_name": h.get("name") or isin, "amc": "", "asset_type": _broker_asset_type(isin),
+                rows[isin] = r = {"isin": isin, "raw_name": _listed_name(isin, h.get("name")), "amc": "", "asset_type": _broker_asset_type(isin),
                                   "units": 0.0, "nav": None, "value": 0.0, "as_of": "", "pledged": 0, "broker": "", "folio": None,
                                   "invested": None, "sources": [], "cashflows": None}
             r["units"] = round(r["units"] + qty, 6)
@@ -371,7 +379,7 @@ def _tradebook_rows(trades: list[dict], corp: "equity.Market", today: date) -> l
     replaying every trade, valued at the last trade price until the exchange series arrives. The as-on date is the
     last trade's, so build-time corporate actions after it still apply."""
     pos = equity.derived_positions(trades, corp, today)
-    return [{"isin": p["isin"], "raw_name": p["name"], "amc": "", "asset_type": _broker_asset_type(p["isin"]),
+    return [{"isin": p["isin"], "raw_name": _listed_name(p["isin"], p["name"]), "amc": "", "asset_type": _broker_asset_type(p["isin"]),
              "units": p["units"], "nav": p["price"], "value": round(p["units"] * p["price"], 2) if p["price"] else 0.0,
              "as_of": p["as_of"], "pledged": 0, "broker": p["broker"], "folio": None, "invested": None,
              "sources": ["Tradebook"], "cashflows": None} for p in pos]

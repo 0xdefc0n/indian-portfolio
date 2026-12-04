@@ -48,9 +48,10 @@ import { Tenant } from './tenant'
  * 2: stock data (M11). 3: units timelines, estimated SIPs and values at the latest NAV (M12). 4: the SIP mandate day
  * follows a date change (M12 fix). 5: shares and bonds at the latest exchange price (M20). 6: benchmark scores (M28).
  * 7: stock gains, corporate actions and dividends (M21). 8: broker holdings statements, members without a statement,
- * cost_source broker (M34). An older snapshot is stale, so it rebuilds on its next read (snapshot.version).
+ * cost_source broker (M34). 9: funds and ETFs from broker files and tradebooks carry the scheme's own name, not the
+ * exchange's short one. An older snapshot is stale, so it rebuilds on its next read (snapshot.version).
  */
-export const SNAPSHOT_VERSION = 8
+export const SNAPSHOT_VERSION = 9
 /** Rebuild messages one household's changes may send in an hour (security audit F-05); more only stamp requested_at. */
 export const REBUILD_REQUESTS_PER_HOUR = 120
 /** Debounce: every trigger's message arrives this much later (§10.2). */
