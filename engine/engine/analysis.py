@@ -54,6 +54,18 @@ def scheme_info(isin: str) -> tuple[str | None, str | None]:
 
 
 @lru_cache(maxsize=4096)
+def scheme_name(isin: str) -> str | None:
+    """The scheme's own name for a fund or ETF ISIN, e.g. 'ICICI PRUDENTIAL SILVER ETF'. Broker files and tradebooks
+    carry the exchange's short security name instead ('ICICIPRAMC - ICICISILVE'). The shortest name wins: an ISIN can
+    have rows with and without ' - DIRECT PLAN'."""
+    db = _db()
+    if not db or not isin:
+        return None
+    row = db.execute("SELECT name FROM scheme WHERE isin = ? AND name <> '' ORDER BY length(name), id DESC LIMIT 1", (isin,)).fetchone()
+    return row[0] if row else None
+
+
+@lru_cache(maxsize=4096)
 def nav_2018(isin: str) -> float | None:
     """NAV on 31-Jan-2018, for grandfathering."""
     db = _db()

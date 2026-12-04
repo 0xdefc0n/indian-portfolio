@@ -14,6 +14,11 @@ describe("holdingKind", () => {
     expect(holdingKind({ isin: "INE000S01EQ1", name: "Synth Industries Limited", sebi_category: null, ...demat })).toBe("stock")
   })
 
+  it("an ETF whose name doesn't say ETF is still one when its category does (AMFI's \"Other ETFs\")", () => {
+    expect(holdingKind({ isin: "INF000S07SV7", name: "Synthamc Synthsilve", sebi_category: "Other  ETFs", sources: ["Groww"], folio: null })).toBe("etf")
+    expect(holdingKind({ isin: "INF000S07SV7", name: "Synthamc Synthsilve", sebi_category: "Other  ETFs", ...rta })).toBe("mf") // a folio is still a fund
+  })
+
   it("a fund of funds that invests in an ETF is a mutual fund", () => {
     expect(holdingKind({ isin: "INF000S05GF5", name: "Synth Gold ETF FoF", sebi_category: "FoF Domestic", ...rta })).toBe("mf")
     expect(holdingKind({ isin: "INF000S05GF5", name: "Synth Gold ETF FoF", sebi_category: null, ...demat })).toBe("mf") // even in demat

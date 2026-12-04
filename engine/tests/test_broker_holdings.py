@@ -207,3 +207,17 @@ def test_market_requirements_include_broker_shares():
     need = market_requirements([], {}, [bfile("m-new", [(OTHER, "OTHER SYNTH LTD", 4, 50.0, 55.0), (ETF, "SYNTH ETF", 1, 9.0, 10.0)])],
                                today=date(2026, 11, 25))
     assert OTHER in need["price_isins"] and ETF in need["isins_without_code"]
+
+
+def test_an_etf_from_a_broker_file_gets_its_scheme_name_not_the_exchange_short_name():
+    # A public ETF ISIN (ICICI Prudential Silver ETF); quantities and prices are synthetic. Groww's file names it
+    # "ICICIPRAMC - ICICISILVE", which neither reads well nor says "ETF" (so the web filed it under mutual funds).
+    from engine.analysis import scheme_name
+    etf, unknown = "INF109KC1Y56", "INF000Z99ZZ9"
+    if not scheme_name(etf):
+        pytest.skip("casparser-isin database not available")
+    snap = build([], [bfile("m-etf", [(etf, "ICICIPRAMC - ICICISILVE", 150, 240.0, 147.0), (unknown, "SYNTH AMC - SYNTHFUND", 2, 10.0, 11.0)])])
+    h = holding(snap, "m-etf", etf)
+    assert h["name"] == "ICICI Prudential Silver ETF"
+    assert h["asset_class"] == "Gold & silver"
+    assert holding(snap, "m-etf", unknown)["name"] == "Synth AMC Synthfund"  # not in the database: the file's name

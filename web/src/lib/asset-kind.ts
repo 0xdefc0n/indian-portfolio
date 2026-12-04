@@ -11,7 +11,8 @@ export type HoldingKind = "mf" | "etf" | "stock" | "gold"
 /** The Assets tab's switch: the holding kinds plus FD/PPF/EPF entered by hand (gold & silver ones join "gold"). */
 export type AssetKind = HoldingKind | "fixed"
 
-const ETF_RE = /\bETF\b|exchange traded|\bBeES\b/i
+// "ETFs" too: AMFI's category for them is "Other ETFs" (sebi_category), whatever the name says.
+const ETF_RE = /\bETFs?\b|exchange traded|\bBeES\b/i
 const FOF_RE = /\bFoF\b|fund of funds?|\bFOF\b/i
 const RTA_SOURCES = new Set(["CAMS", "KFINTECH", "RTA"])
 
