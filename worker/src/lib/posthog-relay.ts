@@ -24,7 +24,8 @@ export function relayTarget(url: URL, region: 'eu' | 'us'): URL {
 }
 
 export async function relayToPostHog(req: Request, env: Env): Promise<Response> {
-  const region = env.POSTHOG_REGION === 'eu' || env.POSTHOG_REGION === 'us' ? env.POSTHOG_REGION : null
+  const setting: string | undefined = env.POSTHOG_REGION // wrangler.jsonc env.production; unset elsewhere
+  const region = setting === 'eu' || setting === 'us' ? setting : null
   if (!region) return new Response('not found', { status: 404 })
   if (req.method !== 'GET' && req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'GET, POST' } })
   let body: Uint8Array | undefined
