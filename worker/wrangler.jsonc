@@ -200,7 +200,9 @@
         "EMAIL_FROM": "login@pocketfolio.in",
         "BHARATSTOCK_DAILY_LIMIT": "50",
         // On: the owner accepted the AMCs' terms-of-use risk (several say non-commercial use only), 2026-11-27 (M18).
-        "AMC_SCRAPERS": "all"
+        "AMC_SCRAPERS": "all",
+        // Product analytics (owner, 2026-12-04): the PostHog Cloud region the /relay/* proxy forwards to. Production only.
+        "POSTHOG_REGION": "eu"
       },
       "secrets": { "required": ["ENGINE_SHARED_SECRET", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "TURNSTILE_SECRET", "DATA_KEK_V1", "PAN_PEPPER"] },
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@pocketfolio.in"] }],

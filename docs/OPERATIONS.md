@@ -123,3 +123,28 @@ Set up (dashboard → the `pocketfolio.in` zone → Email → Email Routing):
 **Privacy:** support emails are now processed by Telegram, outside India. The privacy notice
 (`web/src/pages/legal.tsx`) should name Telegram as a service provider for support messages before launch (M17
 legal review).
+
+## Product analytics (PostHog)
+
+Owner, 2026-12-04: PostHog Cloud (free plan) for who visits, time on page, which pages and dashboard tabs get used,
+heatmaps, and session recordings of the public pages. Cloudflare Web Analytics stays on for page-view counts.
+The code is `web/src/lib/analytics.ts` (what's sent, and its limits), `web/src/lib/analytics-url.ts` (address
+cleaning) and `worker/src/lib/posthog-relay.ts` (the `/relay/*` proxy).
+
+What PostHog sees: page views as cleaned addresses (no query or fragment; the dashboard is `/app` and `/app/<tab>`),
+time on page, scroll depth, and clicks with no text or attributes. Session recordings only on public pages while signed
+out (never `/fire` or `/login/verify`), with inputs masked. Nobody is identified, so there's no link to an account.
+No visitor IP (the relay doesn't forward it, and GeoIP is off). Do Not Track / Global Privacy Control: not loaded.
+
+Turning it on (production only; staging and local builds have no key, so nothing loads):
+1. **Create the project** at posthog.com in the **EU** region (`POSTHOG_REGION` in `worker/wrangler.jsonc` env.production
+   is `eu`; change both together).
+2. **Project settings:** Session replay → on (keep "Mask all inputs" on; network and console capture off). Autocapture
+   and heatmaps → on. Web analytics → on. Under IP data capture, turn on "Discard client IP data".
+3. **GitHub → repository Settings → Secrets and variables → Actions → Variables:** add `POSTHOG_KEY` = the project's
+   API key (`phc_…`; it's public by design, so a variable, not a secret).
+4. Run "Deploy production". Then open pocketfolio.in in a normal browser window (not headless: PostHog drops bot
+   traffic) and check Activity in PostHog for a `$pageview`.
+
+Free-plan limits: roughly 1M events and 5,000 recordings a month (check posthog.com/pricing for today's numbers). If recordings run out, lower the
+sample rate in Session replay settings rather than turning autocapture off.

@@ -1,5 +1,6 @@
 import { createRoot, hydrateRoot } from "react-dom/client"
 
+import { startAnalytics } from "@/lib/analytics"
 import { api } from "@/lib/api"
 import { startInstallListeners } from "@/lib/install"
 import { Root } from "@/root"
@@ -13,3 +14,6 @@ startInstallListeners(() => api.metric("app_installed"))
 const el = document.getElementById("root")!
 if (el.hasChildNodes()) hydrateRoot(el, <Root />)
 else createRoot(el).render(<Root />)
+
+// Product analytics, loaded once the page is idle (lib/analytics.ts).
+startAnalytics()

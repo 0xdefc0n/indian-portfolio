@@ -15,6 +15,8 @@ declare global {
     NOTIFY_WEBHOOK_SECRET?: string
     /** The x-health-key for GET /api/health/deep (security audit F-04): at least 32 characters; unset → 404. */
     HEALTH_CHECK_KEY?: string
+    /** PostHog Cloud region ("eu" or "us") for the analytics relay (lib/posthog-relay.ts); unset → /relay/* is 404. */
+    POSTHOG_REGION?: string
   }
   namespace Cloudflare {
     interface Env {
@@ -25,6 +27,7 @@ declare global {
       SUPPORT_FORWARD_TO?: string
       NOTIFY_WEBHOOK_SECRET?: string
       HEALTH_CHECK_KEY?: string
+      POSTHOG_REGION?: string
     }
   }
 }

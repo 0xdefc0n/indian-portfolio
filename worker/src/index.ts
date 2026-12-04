@@ -8,6 +8,7 @@ import { consentFromDb, NOTICE_VERSION } from './lib/consent'
 import { LINKED_NOTICE_SQL, NEW_DEVICE_MS, parseLinkedNotice } from './lib/devices'
 import { handleEmailBatch, type EmailJob } from './lib/email'
 import { LANDING_PATH, landingRedirect, serveHome, serveShell, SHELL_PATH } from './lib/home'
+import { RELAY_PREFIX, relayToPostHog } from './lib/posthog-relay'
 import { safeEqual } from './lib/crypto'
 import { withEngine } from './lib/engine-client'
 import { ApiError } from './lib/errors'
@@ -162,6 +163,7 @@ export default {
     if (pathname === '/') return withPageNonce(await serveHome(req, env)) // signed in → the app, else the landing page
     if (pathname === LANDING_PATH) return landingRedirect(req)
     if (pathname === SHELL_PATH) return withPageNonce(await serveShell(req, env)) // the service worker's app shell
+    if (pathname.startsWith(RELAY_PREFIX)) return relayToPostHog(req, env) // product analytics (lib/posthog-relay.ts)
     if (!pathname.startsWith('/api/') && pathname !== '/api') return withPageNonce(await env.ASSETS.fetch(req))
     return withApiHeaders(await app.fetch(req, env, ctx))
   },
