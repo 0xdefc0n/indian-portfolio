@@ -26,12 +26,13 @@ import { BENCHMARK_CODE } from '../market/store'
 import { requestAmc } from '../market/amc-scrape'
 import { mffKey } from '../market/mfforecast'
 import { sendPrices } from '../market/jobs'
-import { EQUITY_ISIN, pricesPending, priceVersion, trackEquities } from '../market/prices'
+import { capPriceAsks, EQUITY_ISIN, pricesPending, priceVersion, trackEquities } from '../market/prices'
 import { scoresFor, scoreVersion } from '../market/score'
 import { corpFor, corpVersion } from '../market/corp'
 import { apiKey, budgetLeft, recordWants, requestStocks, stockData, stocksEnabled, stocksVersion } from '../market/stocks'
 import { blobKeys, deleteBlobs, getJsonBlob, isUuid } from './blob'
 import { FLAG_GZIP, hmacHex, toBytes, type Vault } from './crypto'
+import { consume } from './rate-limit'
 import { deleteDailyCache } from './daily-cache'
 import { engineApi } from './engine-client'
 import { waitDelay } from './jobs'
@@ -50,6 +51,8 @@ import { Tenant } from './tenant'
  * cost_source broker (M34). An older snapshot is stale, so it rebuilds on its next read (snapshot.version).
  */
 export const SNAPSHOT_VERSION = 8
+/** Rebuild messages one household's changes may send in an hour (security audit F-05); more only stamp requested_at. */
+export const REBUILD_REQUESTS_PER_HOUR = 120
 /** Debounce: every trigger's message arrives this much later (§10.2). */
 export const REBUILD_DELAY_S = 10
 /** A claim outlives the engine call (100 s) and matches the batch lease (120 s). */
@@ -91,6 +94,8 @@ export type RebuildMessage = {
   force?: boolean
   followups?: number
   attempts?: number
+  /** A forced follow-up: when it was scheduled. Another build of the same inputs after this ends it (audit F-10). */
+  scheduled_at?: number
 }
 
 /** pf-rebuild sends, through one object so tests can capture them instead of the real queue. */
@@ -107,9 +112,16 @@ export const rebuildQueue = {
  * Ask for a debounced rebuild of the household's snapshot. Never throws: the change itself already succeeded, and a
  * lost request is caught by the next stale read (or the consumer's own recheck).
  */
-export async function requestRebuild(env: { DB: D1Database; Q_REBUILD: Queue }, householdId: string, now = Date.now()): Promise<void> {
+export async function requestRebuild(env: { DB: D1Database; Q_REBUILD: Queue; BETTER_AUTH_SECRET: string }, householdId: string, now = Date.now()): Promise<void> {
   try {
     await env.DB.prepare('UPDATE snapshot SET requested_at = ?1 WHERE household_id = ?2').bind(now, householdId).run()
+    // Security audit F-05: past REBUILD_REQUESTS_PER_HOUR a household's changes only stamp requested_at; the next
+    // stale read (lazyRebuild) or the running build's recheck still builds them, so nothing is lost.
+    const budget = await consume(env.DB, env.BETTER_AUTH_SECRET, `rebuild:household:${householdId}`, { window: 3600, max: REBUILD_REQUESTS_PER_HOUR }, now)
+    if (!budget.allowed) {
+      console.log('rebuild_request_capped')
+      return
+    }
     await rebuildQueue.send(env, { household_id: householdId })
   } catch (err) {
     console.error('rebuild_request_failed', (err as Error).name)
@@ -279,45 +291,59 @@ export async function runRebuild(env: Env, msg: RebuildMessage, now = Date.now()
   // Broker files alone are enough for a portfolio (M34): a household with none of the three has nothing to build.
   if (!used.length && !tradebooks.length && !brokerHoldings.length) return clearSnapshot(env, msg, snap, hash, market, loadedAt)
 
-  if (!msg.force && snap.inputs_hash === hash && snap.blob_key && snap.version === SNAPSHOT_VERSION) {
+  const current = snap.inputs_hash === hash && !!snap.blob_key && snap.version === SNAPSHOT_VERSION
+  if (!msg.force && current) {
     await db.prepare('UPDATE snapshot SET checked_at = MAX(COALESCE(checked_at, 0), ?1) WHERE household_id = ?2 AND inputs_hash = ?3').bind(loadedAt, hid, hash).run()
     return done(env, msg, 'current')
   }
+  // Security audit F-10: a forced follow-up whose inputs another build has covered since it was scheduled ends here.
+  // That build started its own follow-up if one is still needed, so one chain per household goes on.
+  if (msg.force && msg.scheduled_at !== undefined && current && (snap.built_at ?? 0) > msg.scheduled_at) return done(env, msg, 'current')
 
-  // 2. A slot. None free: wait, keeping the place in the queue.
+  // 2. One build per household (security audit F-05): while one runs, this message takes no slot. A plain request
+  //    leaves requested_at newer than the running build's inputs, so its recheck (step 6) sends one more; a forced
+  //    follow-up waits for it to end and then checks again above.
+  if (snap.status === 'building' && (snap.building_until ?? 0) > now) return householdBusy(env, msg, snap.building_until!, now)
+
+  // 3. A slot. None free: wait, keeping the place in the queue.
   const slot = await engineApi.acquire(env, { cls: 'batch', wait: true, ticket: msg.ticket })
   if (!slot.ok) {
     const ticket = slot.code === 'busy' ? slot.ticket : undefined
     return { outcome: 'waiting', requeue: { msg: { ...msg, ticket }, delay: waitDelay(slot.code === 'busy' ? slot.eta_s : 30) } }
   }
 
-  // 3. Claim. Zero rows: another consumer is building exactly these inputs.
+  // 4. Claim, one per household (F-05: a build of other inputs no longer supersedes a running one; it follows it).
+  //    Zero rows: another consumer started building this household since step 2.
   const claim = await db
     .prepare(
       `UPDATE snapshot SET status = 'building', building_hash = ?1, building_until = ?2
-       WHERE household_id = ?3 AND (building_hash IS NULL OR building_until < ?4 OR building_hash <> ?1)`,
+       WHERE household_id = ?3 AND (building_hash IS NULL OR building_until < ?4)`,
     )
     .bind(hash, now + CLAIM_MS, hid, now)
     .run()
+    .catch(async (err: unknown) => {
+      await engineApi.release(env, slot).catch(() => undefined) // a D1 error doesn't keep the slot (audit hardening #30)
+      throw err
+    })
   if (!(claim.meta.changes ?? 0)) {
     await engineApi.release(env, slot)
-    return done(env, msg, 'taken')
+    return householdBusy(env, { ...msg, ticket: undefined }, now + CLAIM_MS, now)
   }
 
   let newKey: string | null = null
   let holding = true
   try {
-    // 4. Decrypt, build, seal.
+    // 5. Decrypt, build, seal.
     const t = new Tenant(env, hid, household.owner_user_id)
     const vault = await t.vaultFromRow(household)
-    const request = await buildRequest(env, vault, used, members, market, now, overrides, tradebooks, costs, brokerHoldings)
+    const request = await buildRequest(env, vault, used, members, market, now, overrides, tradebooks, costs, brokerHoldings, hid)
     holding = false
     const built = await engineApi.build(env, slot, request.body)
     if (!built.ok) throw new BuildError(built.code)
     newKey = blobKeys.snapshot(hid, `${hash}-${crypto.randomUUID().slice(0, 8)}`)
     await env.BUCKET.put(newKey, await vault.seal(newKey, built.gzip, FLAG_GZIP), { httpMetadata: { contentType: 'application/octet-stream' } })
 
-    // 5. Compare-and-set the pointer; read the previous blob and any newer request in the same transaction.
+    // 6. Compare-and-set the pointer; read the previous blob and any newer request in the same transaction.
     const [prevRes, cas] = await db.batch<{ blob_key: string | null; requested_at: number | null; inputs_hash: string | null }>([
       db.prepare('SELECT blob_key, requested_at, inputs_hash FROM snapshot WHERE household_id = ?1').bind(hid),
       db
@@ -334,7 +360,7 @@ export async function runRebuild(env: Env, msg: RebuildMessage, now = Date.now()
       return done(env, msg, 'superseded')
     }
     const prev = prevRes!.results[0]
-    // 6. The previous blob goes, and the daily series cached for its inputs (§10.2 step 7, M12).
+    // 7. The previous blob goes, and the daily series cached for its inputs (§10.2 step 7, M12).
     if (prev?.blob_key && prev.blob_key !== newKey) {
       await deleteBlobs(env, hid, [prev.blob_key]).catch((e) => console.error('blob_delete_failed', (e as Error).name, 1))
     }
@@ -352,11 +378,11 @@ export async function runRebuild(env: Env, msg: RebuildMessage, now = Date.now()
       ms: Date.now() - started,
     })
     if ((prev?.requested_at ?? 0) > loadedAt) await rebuildQueue.send(env, { household_id: hid })
-    const stocksFollow = await afterBuildStocks(env, built.stocksWant ?? [], request.stocksWaiting, now)
+    const stocksFollow = await afterBuildStocks(env, hid, built.stocksWant ?? [], request.stocksWaiting, now)
     const followups = msg.followups ?? 0
     if ((request.refresh.length || request.pricesPending.length || stocksFollow) && followups < MAX_FOLLOWUPS) {
       const delay = followupDelay(followups, request.refresh.length > 0)
-      return { outcome: 'built', requeue: { msg: { household_id: hid, force: true, followups: followups + 1 }, delay } }
+      return { outcome: 'built', requeue: { msg: { household_id: hid, force: true, followups: followups + 1, scheduled_at: Date.now() }, delay } }
     }
     return { outcome: 'built' }
   } catch (err) {
@@ -369,7 +395,9 @@ export async function runRebuild(env: Env, msg: RebuildMessage, now = Date.now()
     const code = err instanceof BuildError ? err.code : (err as Error).name
     const attempts = (msg.attempts ?? 0) + 1
     console.error('rebuild_failed', { code, attempts })
-    if (attempts < MAX_BUILD_ATTEMPTS) return { outcome: 'retry', requeue: { msg: { household_id: hid, force: msg.force, followups: msg.followups, attempts }, delay: 30 * attempts } }
+    if (attempts < MAX_BUILD_ATTEMPTS) {
+      return { outcome: 'retry', requeue: { msg: { household_id: hid, force: msg.force, followups: msg.followups, attempts, scheduled_at: msg.scheduled_at }, delay: 30 * attempts } }
+    }
     return { outcome: 'failed' }
   }
 }
@@ -379,6 +407,21 @@ class BuildError extends Error {
   constructor(readonly code: string) {
     super(code)
   }
+}
+
+/**
+ * Another build of this household is running (security audit F-05). A plain request stamps requested_at so the
+ * running build's recheck sends one more message, and stops here. A forced follow-up (a backfill or prices still
+ * coming) waits until that build is over, then checks again: either the build covered it, or it builds.
+ */
+async function householdBusy(env: Env, msg: RebuildMessage, buildingUntil: number, now: number): Promise<RebuildOutcome> {
+  if (msg.force) {
+    if (msg.ticket !== undefined) await env.ENGINE_POOL.getByName('pool').forget('batch', msg.ticket).catch(() => undefined)
+    const delay = Math.min(Math.max(Math.ceil((buildingUntil - now) / 1000) + 5, REBUILD_DELAY_S), Math.ceil(CLAIM_MS / 1000) + 10)
+    return { outcome: 'waiting', requeue: { msg: { ...msg, ticket: undefined, scheduled_at: msg.scheduled_at ?? now }, delay } }
+  }
+  await env.DB.prepare('UPDATE snapshot SET requested_at = MAX(COALESCE(requested_at, 0), ?1) WHERE household_id = ?2').bind(now, msg.household_id).run()
+  return done(env, msg, 'taken')
 }
 
 async function done(env: Env, msg: RebuildMessage, outcome: string): Promise<RebuildOutcome> {
@@ -392,10 +435,10 @@ async function done(env: Env, msg: RebuildMessage, outcome: string): Promise<Reb
  * BharatStock job (new, or never fetched) and today's budget isn't spent, ask for a run. True: build again later to
  * pick up what it stores. Never throws: the snapshot itself is already stored.
  */
-async function afterBuildStocks(env: Env, want: [string, string][], waiting: boolean, now: number): Promise<boolean> {
+async function afterBuildStocks(env: Env, householdId: string, want: [string, string][], waiting: boolean, now: number): Promise<boolean> {
   if (!stocksEnabled(env)) return false
   try {
-    const fresh = await recordWants(env, want, now)
+    const fresh = await recordWants(env, want, now, householdId)
     if (!fresh && !waiting) return false
     // The AMC scrapers first (M18); BharatStock for what they don't cover, while today's budget lasts.
     const amc = await requestAmc(env, now)
@@ -452,6 +495,7 @@ async function buildRequest(
   tradebookRows: TradebookRow[] = [],
   costRows: StockCostRow[] = [],
   holdingRows: BrokerHoldingRow[] = [],
+  householdId = '',
 ) {
   const names = new Map<string, string | null>()
   for (const m of members) names.set(m.id, m.display_name_enc ? await vault.openText(fieldKey.name(m.id), m.display_name_enc) : null)
@@ -510,6 +554,7 @@ async function buildRequest(
   // Builds track them too (last seen refreshed daily), so statements uploaded before M20, or long ago, stay priced.
   const shares = [...isins].filter((i) => EQUITY_ISIN.test(i))
   await trackEquities(env, shares, now)
+    .then((ask) => (householdId ? capPriceAsks(env, householdId, ask, now) : ask))
     .then((ask) => sendPrices(env, ask))
     .catch((e) => console.error('tracked_equity_failed', (e as Error).name))
   const pending = await pricesPending(env, shares)
@@ -546,6 +591,7 @@ async function buildRequest(
   const tradeShares = [...new Set(tradeOnly.map((tr) => (typeof tr.isin === 'string' ? tr.isin.toUpperCase() : '')))].filter((i) => EQUITY_ISIN.test(i) && !isins.has(i))
   if (tradeShares.length) {
     await trackEquities(env, tradeShares, now)
+      .then((ask) => (householdId ? capPriceAsks(env, householdId, ask, now) : ask))
       .then((ask) => sendPrices(env, ask))
       .catch((e) => console.error('tracked_equity_failed', (e as Error).name))
     pending.push(...(await pricesPending(env, tradeShares)))

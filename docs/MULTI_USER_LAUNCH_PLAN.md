@@ -869,6 +869,9 @@ bucket or D1 export is useless on its own.
   `h/{household_id}/` **and `tmp/{household_id}/`**, then the rows. D1
   Time Travel (30 days) can still hold rows, but they're useless without the DEK. Say this in the privacy policy:
   "backups purged within 30 days".
+  ⚠️ Security audit NV-05 (2026-12-03): the wrapped DEK is itself a D1 row, and the KEK that opens it isn't retired, so a
+  Time Travel restore to before a deletion can read that family's data for up to 30 days. Owner's choice: say so on
+  the privacy page (done) rather than move DEKs out of D1; a restore re-runs deletion (docs/OPERATIONS.md).
   ✅ M6: `shredHousehold()` in `src/lib/household.ts` (blanks `dek_wrapped`, deletes both prefixes, then the household
   row, which cascades). ✅ M14: `deleteAccount()` (`src/lib/account.ts`) calls it from `DELETE /api/account` and the
   inactivity erasure, then removes every other row naming the user. A test scans every table and column for the

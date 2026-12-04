@@ -16,6 +16,7 @@
 //
 // Only scheme names and portfolio names are sent. Logs carry counts and error class names, never ISINs or names.
 import { quotaCounts, type QuotaSpec, quotaWindow, takeQuota } from '../lib/quota'
+import { consume } from '../lib/rate-limit'
 import { amcCovers, enabledAdapters, targetMonth } from './amc/coverage'
 import { mffKey, mffPass } from './mfforecast'
 import { sectorStatement } from './score'
@@ -45,7 +46,7 @@ const MAX_WANTS = 100
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/
 const FUND_UNIT = 'MUTUAL_FUND_UNIT'
 
-type StocksEnv = { DB: D1Database; MARKET: D1Database; BUCKET: R2Bucket; BHARATSTOCK_API_KEY?: string; BHARATSTOCK_DAILY_LIMIT?: string; AMC_SCRAPERS?: string; RAPIDAPI_KEY?: string }
+type StocksEnv = { DB: D1Database; MARKET: D1Database; BUCKET: R2Bucket; BETTER_AUTH_SECRET?: string; BHARATSTOCK_API_KEY?: string; BHARATSTOCK_DAILY_LIMIT?: string; AMC_SCRAPERS?: string; RAPIDAPI_KEY?: string }
 
 /** The stocks view has a source: BharatStock or mfforecast (a key), or at least one AMC scraper. */
 export const stocksEnabled = (env: { BHARATSTOCK_API_KEY?: string; AMC_SCRAPERS?: string; RAPIDAPI_KEY?: string }) =>
@@ -173,7 +174,9 @@ export async function matchScheme(client: StocksClient, name: string, cache = ne
         cache.set(query.toLowerCase(), hits)
       }
       for (const h of hits) {
-        const s = score(name, h.scheme_name ?? '')
+        // The name goes into the holdings URL path: "." and ".." would be read as path steps (audit hardening #29).
+        if (!h.scheme_name || /^\.{1,2}$/.test(h.scheme_name.trim())) continue
+        const s = score(name, h.scheme_name)
         if (s > bestScore) [best, bestScore] = [h, s]
       }
       if (bestScore >= MATCH_SCORE) break
@@ -270,24 +273,82 @@ export function decodeWant(header: string | null): [string, string][] {
   }
 }
 
+/** New funds one household's builds may add to the shared stocks job in a day (security audit F-12). */
+export const NEW_WANTS_PER_HOUSEHOLD_DAY = 200
+
 /**
- * Remember the funds a build needs. New ones are inserted; known ones get wanted_at refreshed at most daily. Returns
- * how many of the rows written were never searched (new funds, mostly). Known funds still waiting show up in the
- * build's own stockData() load instead.
+ * Remember the funds a build wants for the stocks view. Shared by every household, so (security audit F-11, F-12):
+ * - only real funds count: ISINs in AMFI's scheme master (MARKET.scheme). A made-up ISIN in a broker file can't
+ *   spend the shared BharatStock budget;
+ * - each fund is searched under AMFI's own name, never a household's upload text, so the first household to name a
+ *   fund can't pick the portfolio everyone else sees. A stored match made from another name is searched again,
+ *   unless it fits AMFI's name too (so existing matches aren't thrown away);
+ * - with `householdId`, at most NEW_WANTS_PER_HOUSEHOLD_DAY funds new to the job come from one household a day.
+ * Returns how many of them still wait for their first search.
  */
-export async function recordWants(env: StocksEnv, want: [string, string][], now = Date.now()): Promise<number> {
+export async function recordWants(env: StocksEnv, want: [string, string][], now = Date.now(), householdId?: string): Promise<number> {
   if (!want.length) return 0
-  const res = await env.MARKET.prepare(
-    `INSERT INTO stock_match (isin, name, wanted_at)
-     SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?2 FROM json_each(?1) WHERE true
-     ON CONFLICT (isin) DO UPDATE SET wanted_at = excluded.wanted_at,
-       name = CASE WHEN stock_match.name = '' THEN excluded.name ELSE stock_match.name END
-     WHERE excluded.wanted_at - stock_match.wanted_at >= ?3 OR (stock_match.name = '' AND excluded.name <> '')
-     RETURNING checked_at`,
-  )
-    .bind(JSON.stringify(want), now, WANT_REFRESH_MS)
-    .all<{ checked_at: number | null }>()
-  return res.results.filter((r) => r.checked_at === null).length
+  const db = env.MARKET
+  const isins = JSON.stringify([...new Set(want.map(([isin]) => isin))])
+  const [amfiRes, storedRes] = await db.batch<{ isin: string; name: string; provider_name?: string | null }>([
+    db
+      .prepare(
+        `SELECT isin_growth AS isin, name FROM scheme WHERE isin_growth IN (SELECT value FROM json_each(?1))
+         UNION ALL SELECT isin_reinvest AS isin, name FROM scheme WHERE isin_reinvest IN (SELECT value FROM json_each(?1))`,
+      )
+      .bind(isins),
+    db.prepare('SELECT isin, name, provider_name FROM stock_match WHERE isin IN (SELECT value FROM json_each(?1))').bind(isins),
+  ])
+  const amfiName = new Map<string, string>()
+  for (const r of amfiRes!.results) if (r.name && !amfiName.has(r.isin)) amfiName.set(r.isin, r.name)
+  const stored = new Map(storedRes!.results.map((r) => [r.isin, r]))
+  let known = [...amfiName.entries()]
+  const unknown = new Set(want.map(([isin]) => isin)).size - known.length
+  if (unknown) console.log('stocks_wants_unknown', unknown) // a count only: not in AMFI's list, so not searched
+
+  if (householdId && env.BETTER_AUTH_SECRET) {
+    const fresh = known.filter(([isin]) => !stored.has(isin))
+    if (fresh.length) {
+      const rule = { window: 86_400, max: NEW_WANTS_PER_HOUSEHOLD_DAY }
+      const r = await consume(env.DB, env.BETTER_AUTH_SECRET, `stocks-wants:household:${householdId}`, rule, now, fresh.length)
+      if (!r.allowed) {
+        console.log('stocks_wants_capped', fresh.length)
+        known = known.filter(([isin]) => stored.has(isin))
+      }
+    }
+  }
+  if (!known.length) return 0
+
+  // A match found under another (upload) name that doesn't fit AMFI's name is searched again.
+  const research = known
+    .filter(([isin, name]) => {
+      const row = stored.get(isin)
+      return row && row.name !== name && row.provider_name && score(name, row.provider_name) < MATCH_SCORE
+    })
+    .map(([isin]) => isin)
+  const stmts = [
+    db
+      .prepare(
+        `INSERT INTO stock_match (isin, name, wanted_at)
+         SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?2 FROM json_each(?1) WHERE true
+         ON CONFLICT (isin) DO UPDATE SET wanted_at = excluded.wanted_at, name = excluded.name
+         WHERE excluded.wanted_at - stock_match.wanted_at >= ?3 OR stock_match.name <> excluded.name
+         RETURNING checked_at`,
+      )
+      .bind(JSON.stringify(known), now, WANT_REFRESH_MS),
+  ]
+  if (research.length) {
+    stmts.unshift(
+      db
+        .prepare(
+          `UPDATE stock_match SET provider_name = NULL, fund_house = NULL, score = NULL, checked_at = NULL, month = NULL, failed_at = NULL
+           WHERE isin IN (SELECT value FROM json_each(?1))`,
+        )
+        .bind(JSON.stringify(research)),
+    )
+  }
+  const results = await db.batch<{ checked_at: number | null }>(stmts)
+  return results.at(-1)!.results.filter((r) => r.checked_at === null).length
 }
 
 /** pf-market sends for the job, through one object so tests can capture them. */

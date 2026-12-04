@@ -7,7 +7,8 @@ from io import BytesIO
 import pdfplumber
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 
-from .cdsl import CASParseError, Statement, parse_cdsl_cas
+from . import pdf_budget
+from .cdsl import TOO_LARGE, CASParseError, Statement, parse_cdsl_cas
 from .rta import parse_rta_cas
 
 MAX_PAGES = 300  # plan §14: larger files are rejected before parsing
@@ -24,13 +25,15 @@ def _password_error(e: BaseException) -> bool:
 def detect_type(data: bytes, password: str) -> str:
     """'CDSL' for the depository eCAS, 'RTA' for a CAMS/KFintech statement. Same rules as the Worker pre-check."""
     try:
-        with pdfplumber.open(BytesIO(data), password=password) as pdf:
+        with pdf_budget.budget(), pdfplumber.open(BytesIO(data), password=password) as pdf:
             if len(pdf.pages) > MAX_PAGES:
                 raise CASParseError(f"Statement has more than {MAX_PAGES} pages", "too_large")
             text = " ".join((p.extract_text() or "") for p in pdf.pages[:2]).upper()
     except CASParseError:
         raise
     except Exception as e:
+        if pdf_budget.exceeded(e):
+            raise CASParseError(TOO_LARGE, "too_large") from None
         if _password_error(e):
             raise CASParseError("Could not open PDF (wrong password?)", "wrong_password") from e
         raise CASParseError("Could not read this file as a PDF", "unrecognised") from e

@@ -15,6 +15,8 @@ export const accountRoutes = new Hono<AppBindings>()
 const signedInNoConsent = requireSession({ consent: false })
 // Sensitive: always read the session from D1, so a revoked or deleted session can't use a cached cookie (§7.1).
 const freshNoConsent = requireSession({ fresh: true, consent: false })
+// Export spends a daily quota: not callable by a link from another site (security audit F-14).
+const exportSession = requireSession({ fresh: true, consent: false, navigable: false })
 
 accountRoutes.post('/consent', signedInNoConsent, async (c) => {
   const body = await c.req.json<{ notice_version?: unknown; adult?: unknown }>().catch(() => null)
@@ -31,7 +33,7 @@ accountRoutes.post('/consent', signedInNoConsent, async (c) => {
   return c.json({ ok: true, notice_version: NOTICE_VERSION })
 })
 
-accountRoutes.get('/account/export', freshNoConsent, async (c) => {
+accountRoutes.get('/account/export', exportSession, async (c) => {
   const quota = await takeQuota(c.env, [exportQuota(c.var.user.id)])
   if (!quota.ok) throw new ApiError(429, 'export_limit', { retry_after: quota.retryAfter })
   const stream = await exportAccount(c.env, { userId: c.var.user.id, householdId: c.var.householdId, sessionId: c.var.sessionId })
@@ -51,6 +53,10 @@ accountRoutes.delete('/account', freshNoConsent, async (c) => {
   const body = await c.req.json<{ confirm?: unknown }>().catch(() => null)
   if (body?.confirm !== DELETE_CONFIRM) throw new ApiError(400, 'confirm_required')
   if (Date.now() - c.var.sessionCreatedAt > DELETE_REAUTH_MS) throw new ApiError(403, 'reauth_required')
+  // A session linked by QR is new, but nobody signed in on it: the approving device did (security audit F-13). Deleting
+  // needs a real sign-in (Google or email) on this device.
+  const linked = await c.env.DB.prepare('SELECT "linkedAt" AS linked_at FROM session WHERE id = ?1').bind(c.var.sessionId).first<{ linked_at: number | null }>()
+  if (linked?.linked_at != null) throw new ApiError(403, 'reauth_required', { qr_linked: true })
   const auth = createAuth(c.env)
   // Cookie names and attributes as Better Auth sets them (the __Secure- prefix on https), so the clear matches.
   const cookies = (await auth.$context).authCookies

@@ -17,6 +17,9 @@ fireRoutes.get('/fire', signedIn, async (c) => {
 })
 
 fireRoutes.put('/fire', signedIn, async (c) => {
+  // Refuse an oversized body before reading it (security audit hardening #15); the length check below still holds.
+  const declared = Number(c.req.header('content-length') ?? NaN)
+  if (Number.isFinite(declared) && declared > FIRE_PLAN_MAX_BYTES * 4) throw new ApiError(413, 'too_large')
   const text = await c.req.text()
   if (text.length > FIRE_PLAN_MAX_BYTES * 4) throw new ApiError(413, 'too_large') // don't parse a huge body
   let body: unknown

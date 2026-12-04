@@ -39,7 +39,16 @@ export const BROKEN_COOLDOWN_MS = 10 * 60_000
 export interface Lease {
   id: string
   expiresAt: number
+  /** The household the lease is for, when the caller said (security audit NV-04). */
+  owner?: string
 }
+
+/**
+ * Slots one household may hold at once in each class (security audit NV-04): one account can't take every EngineFast
+ * slot with cheap parses. Its next upload queues (or is told to try again), as when the pool is full. Batch builds
+ * are one per household already (lib/snapshot.ts).
+ */
+export const OWNER_MAX: Record<EngineClass, number> = { fast: 3, batch: 60 }
 
 export interface SlotState {
   lease: Lease | null
@@ -96,6 +105,8 @@ export interface AcquireOptions {
    * minutes and keeps its ticket in D1 (parse_job.seq), so an expired ticket is re-registered at the same number.
    */
   ticket?: number
+  /** The household asking: at most OWNER_MAX[cls] of its leases at once (security audit NV-04). */
+  owner?: string
   /**
    * With `wait`: the caller will park a PDF of this many bytes if no slot is free. The parked-PDF counter is taken
    * with the ticket, or the answer is `full` (no ticket, nothing counted) when the global cap is reached.
@@ -163,11 +174,12 @@ export class PoolCore {
     const st = this.state[cls]
     this.expire(st, now)
 
-    const index = this.pickFree(cls, now)
+    const atCap = opts.owner !== undefined && st.slots.slice(0, this.caps[cls]).filter((s) => s.lease?.owner === opts.owner).length >= OWNER_MAX[cls]
+    const index = atCap ? null : this.pickFree(cls, now)
     if (index !== null) {
       const slot = this.slot(st, index)
       const warm = isWarm(slot, now)
-      const lease: Lease = { id: this.newId(), expiresAt: now + ENGINE_CLASSES[cls].leaseMs }
+      const lease: Lease = { id: this.newId(), expiresAt: now + ENGINE_CLASSES[cls].leaseMs, ...(opts.owner ? { owner: opts.owner } : {}) }
       slot.lease = lease
       slot.lastUsed = now
       if (opts.ticket !== undefined) {

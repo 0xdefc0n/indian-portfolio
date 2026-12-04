@@ -65,7 +65,7 @@ function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         </DialogHeader>
         {reauth ? (
           <div className="grid gap-4">
-            <p className="text-sm">For your safety, deleting needs a sign-in from the last 10 minutes. Sign in again, then come back here.</p>
+            <p className="text-sm">For your safety, deleting needs a sign-in with Google or email from the last 10 minutes. A QR log-in doesn't count. Sign in again, then come back here.</p>
             <DialogFooter>
               <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
               <Button type="button" className="h-11" disabled={busy} onClick={signInAgain}>

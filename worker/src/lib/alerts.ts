@@ -52,6 +52,16 @@ async function shouldNotify(env: AlertEnv, kind: AlertKind, now: number): Promis
   }
 }
 
+/** Undo shouldNotify's claim on the window, if it is still this call's claim. */
+async function releaseGate(env: AlertEnv, kind: AlertKind, now: number): Promise<void> {
+  if (lastSent.get(kind) === now) lastSent.delete(kind)
+  try {
+    await env.ENGINE_POOL.getByName('pool').alertGateRelease(kind, now)
+  } catch (err) {
+    console.error('alert_gate_failed', (err as Error).name)
+  }
+}
+
 /** Log the alert, and tell the owner on Telegram (throttled). Never throws. */
 export async function raiseAlert(env: AlertEnv, kind: AlertKind, fields: AlertFields = {}, now = Date.now()): Promise<void> {
   console.error({ alert: kind, ...fields })
@@ -61,7 +71,9 @@ export async function raiseAlert(env: AlertEnv, kind: AlertKind, fields: AlertFi
     const where = new URL(env.APP_URL).host
     const detail = Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join('\n')
     const text = `⚠️ PocketFolio alert: ${kind} (${where})\n${MEANING[kind]}${detail ? `\n\n${detail}` : ''}\n\nRepeats are muted for 15 min; every one is in Workers Logs.`
-    await sendTelegram(env, text, { maxParts: 1 })
+    // A send that failed (Telegram down or rate-limited, e.g. by an inbound-email flood) gives the window back, so
+    // the next occurrence tries again instead of staying muted for 15 min (security audit NV-03).
+    if (!(await sendTelegram(env, text, { maxParts: 1 }))) await releaseGate(env, kind, now)
   } catch (err) {
     console.error('alert_notify_failed', (err as Error).name)
   }

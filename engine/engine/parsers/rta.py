@@ -17,7 +17,8 @@ from io import BytesIO
 
 import casparser
 
-from .cdsl import CASParseError
+from . import pdf_budget
+from .cdsl import TOO_LARGE, CASParseError
 
 # Transaction types that move units and money (others: stamp duty, nominee updates, etc.)
 BUY_TYPES = {"PURCHASE", "PURCHASE_SIP", "SWITCH_IN", "SWITCH_IN_MERGER", "DIVIDEND_REINVEST"}
@@ -58,6 +59,23 @@ def _iso(d: str | None) -> str | None:
     return None
 
 
+def _check_size(pdf_bytes: bytes, password: str) -> None:
+    """casparser builds Python objects for every glyph (via PDFium): refuse a PDF that draws far more than any
+    statement before it does (pdf_budget.py). A file PDFium can't open is left to casparser to report."""
+    import pypdfium2 as pdfium
+
+    try:
+        doc = pdfium.PdfDocument(pdf_bytes, password=password or None)
+    except Exception:
+        return
+    try:
+        pdf_budget.count_pdfium_chars(doc)
+    except pdf_budget.BudgetExceeded:
+        raise CASParseError(TOO_LARGE, "too_large") from None
+    finally:
+        doc.close()
+
+
 def _average_cost(txns: list[dict]) -> float:
     """Cost of the units still held, using average cost. Stamp duty counts as cost."""
     units = cost = 0.0
@@ -76,6 +94,7 @@ def _average_cost(txns: list[dict]) -> float:
 
 def parse_rta_cas(pdf_bytes: bytes, password: str) -> dict:
     """Parse a CAMS/KFintech CAS from bytes, in memory only. Nothing is written to disk."""
+    _check_size(pdf_bytes, password)
     try:
         data = casparser.read_cas_pdf(BytesIO(pdf_bytes), password).model_dump(mode="json")
     except Exception as e:  # casparser raises its own exceptions for bad password / unsupported layout

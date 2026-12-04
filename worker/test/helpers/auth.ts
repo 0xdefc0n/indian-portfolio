@@ -34,8 +34,13 @@ export class Jar {
 /** `cf`: what Cloudflare would attach (request.cf), e.g. { city, country } for the device list (M13). */
 type Init = { method?: string; body?: unknown; headers?: Record<string, string>; jar?: Jar; cf?: Record<string, unknown> }
 
+/**
+ * Requests look like the SPA's own: same Origin and the x-pf-fetch header (security audit F-14). A header given as ''
+ * is left out, to make a request look like a cross-site navigation or a script.
+ */
 export function request(path: string, init: Init = {}) {
-  const headers: Record<string, string> = { origin: ORIGIN, 'cf-connecting-ip': '203.0.113.7', ...init.headers }
+  const headers: Record<string, string> = { origin: ORIGIN, 'cf-connecting-ip': '203.0.113.7', 'x-pf-fetch': '1', ...init.headers }
+  for (const k of Object.keys(headers)) if (headers[k] === '') delete headers[k]
   if (init.jar?.cookies.size) headers.cookie = init.jar.header()
   if (init.body !== undefined) headers['content-type'] = 'application/json'
   return new Request(`${ORIGIN}${path}`, {
@@ -57,8 +62,8 @@ export const sinkAddress = (tag = 'u') => `${tag}-${crypto.randomUUID().slice(0,
 export const sinkHeaders = () => ({ 'x-email-sink-key': env.EMAIL_SINK_KEY! })
 
 /** Ask for a sign-in email and wait for it in the sink (it goes through the real pf-email queue). */
-export async function requestLoginEmail(email: string) {
-  const res = await call('/api/login/email', { body: { email }, headers: sinkHeaders() })
+export async function requestLoginEmail(email: string, jar?: Jar, headers: Record<string, string> = {}) {
+  const res = await call('/api/login/email', { body: { email }, headers: { ...sinkHeaders(), ...headers }, jar })
   if (res.status !== 200) throw new Error(`login/email ${res.status}`)
   for (let i = 0; i < 100; i++) {
     const r = await call(`/api/test/email-sink?to=${encodeURIComponent(email)}`, { headers: sinkHeaders() })
@@ -78,7 +83,7 @@ export async function requestLoginEmail(email: string) {
  * `consent: false`.
  */
 export async function signInWithCode(email: string, jar = new Jar(), ip?: string, opts: { consent?: boolean } = {}) {
-  const mail = await requestLoginEmail(email)
+  const mail = await requestLoginEmail(email, jar) // the jar keeps the code's browser nonce (security audit F-08)
   const headers = ip ? { 'cf-connecting-ip': ip } : undefined
   const res = await call('/api/auth/sign-in/email-otp', { body: { email, otp: mail.otp }, jar, headers })
   if (res.status !== 200) throw new Error(`sign-in/email-otp ${res.status}`)

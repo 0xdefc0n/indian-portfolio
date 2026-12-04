@@ -18,6 +18,9 @@ export class AmcHttpError extends Error {
     super(`status ${status}`)
   }
 }
+/** Redirect hops one request may follow (each to an allowed host). */
+const MAX_REDIRECTS = 5
+
 export class AmcDisallowed extends Error {
   override name = 'AmcDisallowed'
 }
@@ -54,8 +57,35 @@ export function parseRobots(txt: string): Rules {
 
 function ruleMatches(rule: string, path: string): number {
   // Google's semantics: `*` any run, `$` end; the longest matching rule wins, Allow wins a tie.
-  const re = new RegExp('^' + rule.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replace(/\\\$$|\$$/, '$'))
-  return re.test(path) ? rule.length : -1
+  const anchored = rule.endsWith('$')
+  return wildcardMatch(anchored ? rule.slice(0, -1) : rule, path, anchored) ? rule.length : -1
+}
+
+/**
+ * `*` matches any run; without `anchored` the pattern only has to match a prefix of `s`. Greedy, backing up only to
+ * the last `*`: at most O(pattern × path) steps, never the exponential backtracking a regex built from a hostile
+ * robots.txt with many `*` could take (security audit hardening #28).
+ */
+function wildcardMatch(p: string, s: string, anchored: boolean): boolean {
+  let i = 0
+  let j = 0
+  let star = -1
+  let mark = 0
+  while (j < s.length) {
+    if (!anchored && i === p.length) return true
+    if (i < p.length && p[i] === '*') {
+      star = i++
+      mark = j
+    } else if (i < p.length && p[i] === s[j]) {
+      i++
+      j++
+    } else if (star >= 0) {
+      i = star + 1
+      j = ++mark
+    } else return false
+  }
+  while (i < p.length && p[i] === '*') i++
+  return i === p.length
 }
 
 export function robotsAllows(rules: Rules, pathAndQuery: string): boolean {
@@ -108,7 +138,7 @@ export class AmcFetcher implements AmcHttp {
       method: init.method ?? 'GET',
       body: init.body,
       headers: { 'user-agent': USER_AGENT, accept: '*/*', ...init.headers },
-      redirect: 'follow',
+      redirect: 'manual', // each hop's host is checked in request() (security audit hardening #27)
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
   }
@@ -143,11 +173,21 @@ export class AmcFetcher implements AmcHttp {
     if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new AmcDisallowed('scheme')
     if (!this.hosts.includes(url.host)) throw new AmcDisallowed('host')
     if (!robotsAllows(await this.rules(url), url.pathname + url.search)) throw new AmcDisallowed('robots')
-    const res = await this.raw(url, init)
-    const final = res.url ? new URL(res.url) : url
-    if (!this.hosts.includes(final.host)) {
+    // Redirects are followed here, one hop at a time, so no request ever goes to a host off the list, and robots.txt
+    // is checked for every hop (security audit hardening #27). 307/308 keep the method and body; the others become GET.
+    let current = url
+    let hopInit = init
+    let res = await this.raw(current, hopInit)
+    for (let hop = 0; res.status >= 300 && res.status < 400 && res.headers.get('location'); hop++) {
       await res.body?.cancel()
-      throw new AmcDisallowed('redirect')
+      const next = new URL(res.headers.get('location')!, current)
+      if (hop >= MAX_REDIRECTS || (next.protocol !== 'https:' && next.protocol !== 'http:') || !this.hosts.includes(next.host)) {
+        throw new AmcDisallowed('redirect')
+      }
+      if (!robotsAllows(await this.rules(next), next.pathname + next.search)) throw new AmcDisallowed('robots')
+      if (res.status !== 307 && res.status !== 308) hopInit = { headers: init.headers }
+      current = next
+      res = await this.raw(current, hopInit)
     }
     if (looksBlocked(res)) {
       await res.body?.cancel()

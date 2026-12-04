@@ -35,7 +35,10 @@ Without the bot token or chat id nothing goes to Telegram, and every alert is st
 - **Deploy:** GitHub → Actions → "Deploy production" → Run workflow on `main`. The `production` environment requires
   the owner's approval and allows only `main`. The job builds the web app with `SITE_ENV=production` (the only
   indexable build), migrates both D1s and deploys. Its health check may be challenged by Bot Fight Mode (a warning,
-  not a failure); then check `https://pocketfolio.in/api/health` from a browser.
+  not a failure); then run the deep check from your machine:
+  `curl -H "x-health-key: $HEALTH_CHECK_KEY" https://pocketfolio.in/api/health/deep`. The public `/api/health` is shallow
+  (no engine) since the security audit (F-04); the deep check needs the `HEALTH_CHECK_KEY` secret (Worker secret and
+  GitHub environment secret, staging and production each their own value).
 - **Market data seeded from staging** (owner, 2026-12-03): public data only, `INSERT OR IGNORE` so production's own
   rows stayed. Copied: `scheme`, `nav` (+ `nav_backfill`, `nav_anomaly`), `market_day`, `market_holiday`,
   `holiday_run`, `corp_action`, `nse_symbol`, `index_level`, `metal_rate`, `fund_portfolio`, and the R2 `market/`
@@ -50,6 +53,14 @@ Without the bot token or chat id nothing goes to Telegram, and every alert is st
   from Mumbai: the zone's plan routes Indian visitors through Europe. Each D1 query is then a round trip to `apac`.
   This is the path M16's load tests measured, so its polling limit (~400 status polls/s before D1 reports
   "overloaded") holds for Indian users too.
+
+## Restoring the database (D1 Time Travel)
+
+Restore points cover 30 days and include deleted accounts' wrapped keys, which the current `DATA_KEK_V1` still opens
+(security audit NV-05; the privacy page says deleted data lasts in restore points for 30 days). Restore only to
+recover from an outage, and only the owner restores. **Before** restoring (a restore rolls `audit_event` back too),
+save the `user_id`s of the `account_deleted` and `account_erased_inactive` rows in `audit_event` newer than the restore
+point. After restoring, and before reopening the app, delete those accounts again.
 
 ## Alerts
 

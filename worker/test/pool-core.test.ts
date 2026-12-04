@@ -1,6 +1,6 @@
 // EnginePool unit tests (plan §16 "EnginePool"): fill-first, lease expiry, one job per slot, busy + ETA.
 import { describe, expect, it } from 'vitest'
-import { type AcquireResult, BROKEN_COOLDOWN_MS, ENGINE_CLASSES, PoolCore, WAITER_TTL_MS, WARM_MS, emptyPoolState } from '../src/pool-core'
+import { type AcquireResult, BROKEN_COOLDOWN_MS, ENGINE_CLASSES, OWNER_MAX, PoolCore, WAITER_TTL_MS, WARM_MS, emptyPoolState } from '../src/pool-core'
 
 function pool(caps = { fast: 3, batch: 2 }) {
   let n = 0
@@ -340,5 +340,26 @@ describe('parked-PDF cap (§11)', () => {
     expect(p.parked).toEqual({ objects: 0, bytes: 0 })
     p.setParked(7, 7000)
     expect(p.parked).toEqual({ objects: 7, bytes: 7000 })
+  })
+})
+
+describe('per-household share (security audit NV-04)', () => {
+  it(`one household holds at most OWNER_MAX.fast (${OWNER_MAX.fast}) fast slots; others still get theirs`, () => {
+    const p = pool({ fast: 10, batch: 2 })
+    const mine = Array.from({ length: OWNER_MAX.fast }, () => leased(p.acquire({ cls: 'fast', owner: 'hh-a' }, T0)))
+    const extra = busy(p.acquire({ cls: 'fast', owner: 'hh-a', wait: true }, T0))
+    expect(extra.ticket).toBeGreaterThan(0) // queued, like a full pool
+    expect(leased(p.acquire({ cls: 'fast', owner: 'hh-b' }, T0)).ok).toBe(true)
+    expect(leased(p.acquire({ cls: 'fast' }, T0)).ok).toBe(true) // no owner given: not limited
+    // One of its slots frees: the household gets the next one.
+    expect(p.release(mine[0]!.lease_id, { duration_ms: 1000, ok: true }, T0 + 1000)).toBe(true)
+    expect(leased(p.acquire({ cls: 'fast', owner: 'hh-a', wait: true, ticket: extra.ticket }, T0 + 1000)).ok).toBe(true)
+  })
+
+  it("an expired lease no longer counts toward the household's share", () => {
+    const p = pool({ fast: 10, batch: 2 })
+    for (let i = 0; i < OWNER_MAX.fast; i++) leased(p.acquire({ cls: 'fast', owner: 'hh-a' }, T0))
+    busy(p.acquire({ cls: 'fast', owner: 'hh-a' }, T0))
+    expect(leased(p.acquire({ cls: 'fast', owner: 'hh-a' }, T0 + ENGINE_CLASSES.fast.leaseMs + 1)).ok).toBe(true)
   })
 })

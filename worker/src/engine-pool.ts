@@ -81,6 +81,12 @@ export class EnginePool extends DurableObject<Env> {
     return true
   }
 
+  /** Give the window back after a failed send, unless another call has claimed it since (security audit NV-03). */
+  alertGateRelease(kind: string, claimedAt: number): void {
+    const key = `alert:${kind}`
+    if (this.ctx.storage.kv.get<number>(key) === claimedAt) this.ctx.storage.kv.delete(key)
+  }
+
   status(): PoolStatus {
     const now = Date.now()
     return { fast: this.core.status('fast', now), batch: this.core.status('batch', now), parked: { ...this.core.parked } }

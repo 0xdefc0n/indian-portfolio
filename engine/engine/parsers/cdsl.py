@@ -22,6 +22,8 @@ from io import BytesIO
 
 import pdfplumber
 
+from . import pdf_budget
+
 ISIN_RE = re.compile(r"^IN[A-Z0-9]{10}$")
 DATE_RE = re.compile(r"^\d{2}-\d{2}-\d{4}$")
 # Hindi lines sit between 'FROM <date>' and 'TO <date>', so match up to a bounded gap.
@@ -42,6 +44,12 @@ class CASParseError(Exception):
     def __init__(self, message: str, code: str = "parse_error"):
         super().__init__(message)
         self.code = code
+
+    def __reduce__(self):  # keeps the code when it crosses from the parse child process (isolate.py)
+        return type(self), (str(self), self.code)
+
+
+TOO_LARGE = "Statement content is too large to read"
 
 
 # ---------------------------------------------------------------- helpers
@@ -211,11 +219,28 @@ def _classify(rows: list[list[str]]) -> str:
 
 
 def parse_cdsl_cas(data: bytes, password: str) -> Statement:
-    """Parse an eCAS from bytes, in memory only. Nothing is written to disk."""
+    """Parse an eCAS from bytes, in memory only. Nothing is written to disk.
+
+    Read under a decoded-cost budget (pdf_budget.py): a PDF that draws or decompresses far more than any statement
+    is refused as `too_large` before it can use up the engine's memory."""
+    with pdf_budget.budget():
+        try:
+            return _parse_cdsl_cas(data, password)
+        except CASParseError:
+            raise
+        except Exception as e:
+            if pdf_budget.exceeded(e):
+                raise CASParseError(TOO_LARGE, "too_large") from None
+            raise
+
+
+def _parse_cdsl_cas(data: bytes, password: str) -> Statement:
     st = Statement(source="statement.pdf")  # never the upload's file name (it often contains the PAN)
     try:
         pdf = pdfplumber.open(BytesIO(data), password=password)
     except Exception as e:  # pdfminer raises a generic exception on a bad password
+        if pdf_budget.exceeded(e):
+            raise CASParseError(TOO_LARGE, "too_large") from None
         raise CASParseError("Could not open PDF (wrong password?)", "wrong_password") from e
 
     current_bo: str | None = None
@@ -309,6 +334,7 @@ def parse_cdsl_cas(data: bytes, password: str) -> Statement:
                         f"Page {page.page_number}: unrecognised table with ISIN rows "
                         f"(header: {_ascii(' | '.join(rows[0]))[:120]})"
                     )
+            page.close()  # drop this page's layout objects: memory stays one page deep, not the whole statement
 
         _account_details(pages_text, st)
 

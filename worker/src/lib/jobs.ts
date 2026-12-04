@@ -218,7 +218,7 @@ export async function runParseJob(env: Env, jobId: string, now = Date.now()): Pr
   if (job.status === 'parsing' && now - job.updated_at < STALE_PARSING_MS) return { outcome: 'running', requeue: 60 }
 
   // 2. A slot, keeping the job's place in the queue. No slot: wait, which doesn't count as an attempt.
-  const slot = await engineApi.acquire(env, { cls: 'fast', wait: true, ticket: job.seq })
+  const slot = await engineApi.acquire(env, { cls: 'fast', wait: true, ticket: job.seq, owner: job.household_id })
   if (!slot.ok) {
     if (now - job.updated_at >= TOUCH_MS) {
       await db.prepare('UPDATE parse_job SET updated_at = ?1 WHERE id = ?2 AND status = ?3').bind(now, job.id, job.status).run()
@@ -227,10 +227,15 @@ export async function runParseJob(env: Env, jobId: string, now = Date.now()): Pr
   }
 
   // 3. Claim it: exactly one consumer moves it to 'parsing' (compare-and-set on status and updated_at).
+  // A D1 error here must not keep the slot until its lease expires (security audit hardening #30).
   const claim = await db
     .prepare(`UPDATE parse_job SET status = 'parsing', attempts = attempts + 1, updated_at = ?1 WHERE id = ?2 AND status = ?3 AND updated_at = ?4 RETURNING attempts`)
     .bind(now, job.id, job.status, job.updated_at)
     .first<{ attempts: number }>()
+    .catch(async (err: unknown) => {
+      await engineApi.release(env, slot).catch(() => undefined)
+      throw err
+    })
   if (!claim) {
     await engineApi.release(env, slot)
     return { outcome: 'taken' }
@@ -273,6 +278,7 @@ export async function runParseJob(env: Env, jobId: string, now = Date.now()): Pr
     holding = false
     const parsed = await engineApi.parse(env, slot, { bytes, password, kind: job.kind })
     if (!parsed.ok) {
+      if (parsed.code === 'engine_busy') return await retryOrFail(env, job, claim.attempts, 'parse_timeout') // not the file's fault
       const code = engineFailure(parsed.code, job.kind)
       if (code === 'parse_timeout') return await retryOrFail(env, job, claim.attempts, code)
       // 5. None of these can be fixed by the user typing something: fail, and delete the PDF.
@@ -373,8 +379,9 @@ async function endJob(env: Env, job: JobRow, end: JobEnd): Promise<void> {
     await env.DB.prepare(
       `UPDATE parse_job SET status = ?1, error_code = ?2, statement_id = COALESCE(?3, statement_id), password_enc = NULL,
          blob_key = CASE WHEN ?4 THEN NULL ELSE blob_key END, updated_at = ?5
-       WHERE id = ?6`,
+       WHERE id = ?6 AND (?1 = 'done' OR status IN ('queued', 'parsing'))`,
     )
+      // A late failure (a second claimant after a stale reclaim) never turns a finished job back (audit hardening #32).
       .bind(end.status, end.status === 'failed' ? end.error : null, end.status === 'done' ? end.statementId : null, deleted ? 1 : 0, now, job.id)
       .run()
   }

@@ -264,3 +264,62 @@ describe('deviceLabel', () => {
     [null, 'Unknown device'],
   ])('%s', (ua, label) => expect(deviceLabel(ua)).toBe(label))
 })
+
+describe('security audit: QR-linked sessions and cross-site requests', () => {
+  /** A phone signed in by email, and a desktop linked to it by QR. */
+  async function linkedPair() {
+    const phone = await signInWithCode(sinkAddress('qrsec'), new Jar(), freshIp())
+    const desk = await newDevice()
+    const userCode = userCodeOf(desk.code.verification_uri_complete)
+    expect((await lookup(phone, userCode)).status).toBe(200)
+    expect((await approve(phone, userCode)).status).toBe(200)
+    expect((await desk.poll()).body.status).toBe('approved')
+    return { phone, desk, userCode }
+  }
+
+  it('F-13: a session linked by QR, though brand new, does not pass the delete re-auth check', async () => {
+    const { phone, desk } = await linkedPair()
+    const res = await call('/api/account', { jar: desk.jar, method: 'DELETE', body: { confirm: 'DELETE' } })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ ok: false, code: 'reauth_required', qr_linked: true })
+    expect((await me(phone)).status).toBe(200) // nothing deleted
+    expect((await me(desk.jar)).status).toBe(200)
+  })
+
+  it('F-14: a cross-site navigation to /api/link neither claims the code nor spends a lookup', async () => {
+    const phone = await signInWithCode(sinkAddress('xs'), new Jar(), freshIp())
+    const desk = await newDevice()
+    const userCode = userCodeOf(desk.code.verification_uri_complete)
+    const path = `/api/link?user_code=${encodeURIComponent(userCode)}`
+    // A link on another site: Sec-Fetch-Site cross-site, or (older browsers) no fetch header.
+    const shapes: Record<string, string>[] = [{ 'sec-fetch-site': 'cross-site', 'x-pf-fetch': '', origin: '' }, { 'x-pf-fetch': '', origin: '' }, { origin: 'https://evil.example' }]
+    for (const headers of shapes) {
+      const res = await call(path, { jar: phone, headers })
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ ok: false, code: 'cross_site' })
+    }
+    const claimed = await env.DB.prepare('SELECT "userId" AS user_id FROM "deviceCode" WHERE "userCode" = ?1').bind(userCode).first<{ user_id: string | null }>()
+    expect(claimed?.user_id ?? null).toBeNull()
+    expect((await lookup(phone, userCode)).status).toBe(200) // the app's own call still works
+  })
+
+  it('F-14: only the app\'s own /api/me call marks the new-device notice as seen', async () => {
+    const { phone } = await linkedPair()
+    const nav = await call('/api/me', { jar: phone, headers: { 'x-pf-fetch': '', origin: '' } })
+    expect(nav.status).toBe(200)
+    expect((await nav.json<Me>()).new_devices).toHaveLength(1)
+    expect((await meJson(phone)).new_devices).toHaveLength(1) // still shown to the app
+    expect((await meJson(phone)).new_devices).toEqual([])
+  })
+
+  it('F-14: same-site siblings and other origins are refused on every signed-in route', async () => {
+    const phone = await signInWithCode(sinkAddress('xs2'), new Jar(), freshIp())
+    const shapes: Record<string, string>[] = [{ 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'cross-site' }, { origin: 'https://staging.pocketfolio.in' }]
+    for (const headers of shapes) {
+      expect((await call('/api/me', { jar: phone, headers })).status).toBe(403)
+      expect((await call('/api/devices', { jar: phone, headers })).status).toBe(403)
+    }
+    expect((await call('/api/me', { jar: phone, headers: { 'sec-fetch-site': 'same-origin' } })).status).toBe(200)
+    expect((await call('/api/me', { jar: phone, headers: { 'sec-fetch-site': 'none', origin: '' } })).status).toBe(200) // typed URL
+  })
+})

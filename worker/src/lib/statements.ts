@@ -9,7 +9,7 @@ import { type Bytes, hmacHex, type Vault } from './crypto'
 import { engineApi, type EngineParse, type ParsedStatement } from './engine-client'
 import { parkUpload, type QueuedUpload } from './jobs'
 import { type MarketMessage, marketQueue, sendPrices } from '../market/jobs'
-import { equityIsins, trackEquities } from '../market/prices'
+import { capPriceAsks, equityIsins, trackEquities } from '../market/prices'
 import { pendingBackfillStatement, resolveTrackedStatement } from '../market/store'
 import { ApiError, notFound } from './errors'
 import { failQuota, LIMITS, uploadQuota } from './limits'
@@ -131,7 +131,7 @@ export async function uploadStatement(
   }
 
   // B: a free slot, or a place in the queue with the parked-PDF counter taken (§10.1 B, D).
-  const slot = await engineApi.acquire(env, { cls: 'fast', wait: true, park: bytes.length })
+  const slot = await engineApi.acquire(env, { cls: 'fast', wait: true, park: bytes.length, owner: t.householdId })
   if (!slot.ok && slot.code === 'full') {
     log('upload_refused', 'queue_full', started) // the global parked-PDF cap (§11): nothing stored
     throw new ApiError(503, 'queue_full', { retry_after: slot.retry_after })
@@ -159,8 +159,14 @@ export async function uploadStatement(
   // C5: parse on the leased slot (released inside, whatever happens).
   const parsed = await engineApi.parse(env, slot, { bytes, password: used?.password ?? '', kind: pre.kind })
   if (!parsed.ok) {
+    if (parsed.code === 'engine_busy') {
+      log('upload_failed', 'engine_busy', started)
+      throw new ApiError(503, 'engine_busy', { retry_after: 10 })
+    }
     const code = engineFailure(parsed.code, pre.kind)
     if (code === 'parse_timeout') {
+      // A parse that ran out of time used the slot for a minute: it counts as a failed one (security audit NV-04).
+      await takeQuota(env, [failQuota(t.userId)]).catch(() => undefined)
       log('upload_failed', code, started)
       throw new ApiError(504, code)
     }
@@ -421,6 +427,7 @@ export async function storeStatement(t: Tenant, vault: Vault, s: StoreInput): Pr
   await backfillCodes(env, facts.soldCodes, now).catch((e) => console.error('sold_backfill_failed', (e as Error).name))
   // Shares and bonds (M20): tracked for the price job; a new one's history is asked for now.
   await trackEquities(env, equityIsins(facts.holdings), now)
+    .then((ask) => capPriceAsks(env, t.householdId, ask, now))
     .then((ask) => sendPrices(env, ask))
     .catch((e) => console.error('tracked_equity_failed', (e as Error).name))
 
@@ -472,30 +479,57 @@ export async function trackSchemes(
   holdings: Array<Record<string, unknown>>,
   now = Date.now(),
   firstTxn: Map<string, number> = new Map(),
+  opts: { knownOnly?: boolean } = {},
 ): Promise<number> {
-  const rows = schemeRows(holdings)
+  let rows = schemeRows(holdings)
   if (!rows.length) return 0
   const db = env.MARKET
+  // Broker files are typed by hand at the broker's end and carry no AMFI code: only funds in AMFI's scheme master are
+  // tracked from them, so made-up ISINs can't fill the shared table (security audit hardening #49).
+  if (opts.knownOnly) {
+    const known = await db
+      .prepare(
+        `SELECT isin_growth AS isin FROM scheme WHERE isin_growth IN (SELECT value FROM json_each(?1))
+         UNION SELECT isin_reinvest FROM scheme WHERE isin_reinvest IN (SELECT value FROM json_each(?1))`,
+      )
+      .bind(JSON.stringify(rows.map((r) => r.isin)))
+      .all<{ isin: string }>()
+    const ok = new Set(known.results.map((r) => r.isin))
+    rows = rows.filter((r) => ok.has(r.isin))
+    if (!rows.length) return 0
+  }
   const stmts: D1PreparedStatement[] = []
   for (let i = 0; i < rows.length; i += ROWS_PER_STATEMENT) {
     const chunk = rows.slice(i, i + ROWS_PER_STATEMENT)
     const values = chunk.map((_, j) => `(?${j * 3 + 2}, ?${j * 3 + 3}, ?${j * 3 + 4}, ?1)`).join(', ')
     stmts.push(
       db.prepare(
+        // Shared by every household (security audit hardening #48, #52): an upload's code only fills a gap, never
+        // replaces a stored one (AMFI's own mapping, applied just below, wins), and upload text (amc) isn't stored.
         `INSERT INTO tracked_scheme (isin, amfi_code, amc, last_seen_at) VALUES ${values}
          ON CONFLICT (isin) DO UPDATE SET
-           amfi_code = COALESCE(excluded.amfi_code, tracked_scheme.amfi_code),
-           amc = COALESCE(excluded.amc, tracked_scheme.amc),
+           amfi_code = COALESCE(tracked_scheme.amfi_code, excluded.amfi_code),
            last_seen_at = excluded.last_seen_at
          WHERE excluded.last_seen_at - tracked_scheme.last_seen_at >= ${SEEN_REFRESH_MS}
-            OR (excluded.amfi_code IS NOT NULL AND excluded.amfi_code IS NOT tracked_scheme.amfi_code)
-            OR (excluded.amc IS NOT NULL AND excluded.amc IS NOT tracked_scheme.amc)`,
-      ).bind(now, ...chunk.flatMap((r) => [r.isin, r.amfi_code, r.amc])),
+            OR (excluded.amfi_code IS NOT NULL AND tracked_scheme.amfi_code IS NULL)`,
+      ).bind(now, ...chunk.flatMap((r) => [r.isin, r.amfi_code, null])),
     )
   }
   const isins = rows.map((r) => r.isin)
   const res = await db.batch<{ amfi_code: number; isin?: string }>([
     ...stmts,
+    // AMFI's scheme master wins over any upload's code for the ISINs it lists (security audit hardening #48).
+    db
+      .prepare(
+        `UPDATE tracked_scheme SET amfi_code = (
+           SELECT amfi_code FROM scheme WHERE isin_growth = tracked_scheme.isin
+           UNION ALL SELECT amfi_code FROM scheme WHERE isin_reinvest = tracked_scheme.isin LIMIT 1)
+         WHERE isin IN (SELECT value FROM json_each(?1))
+           AND (EXISTS (SELECT 1 FROM scheme WHERE isin_growth = tracked_scheme.isin) OR EXISTS (SELECT 1 FROM scheme WHERE isin_reinvest = tracked_scheme.isin))
+           AND amfi_code IS NOT (SELECT amfi_code FROM scheme WHERE isin_growth = tracked_scheme.isin
+                                 UNION ALL SELECT amfi_code FROM scheme WHERE isin_reinvest = tracked_scheme.isin LIMIT 1)`,
+      )
+      .bind(JSON.stringify(isins)),
     resolveTrackedStatement(db, isins),
     pendingBackfillStatement(db, now, isins),
     db.prepare('SELECT isin, amfi_code FROM tracked_scheme WHERE amfi_code IS NOT NULL AND isin IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(isins)),

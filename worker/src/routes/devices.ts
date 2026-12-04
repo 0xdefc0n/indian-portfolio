@@ -105,7 +105,9 @@ const userCodeFrom = (v: unknown) => (typeof v === 'string' ? normalizeUserCode(
  * Shows the requesting device and claims the code for this user (the plugin's GET /device). Only the user who
  * claimed it first can see or approve it; anyone else gets the same 404 as for a wrong code.
  */
-deviceRoutes.get('/link', fresh, async (c) => {
+// It claims the code for this user and spends a lookup: not callable by a link from another site (security audit F-14).
+const freshFetchOnly = requireSession({ fresh: true, navigable: false })
+deviceRoutes.get('/link', freshFetchOnly, async (c) => {
   const userCode = userCodeFrom(c.req.query('user_code'))
   if (!userCode) throw new ApiError(400, 'invalid_code')
   const rl = await consume(c.env.DB, c.env.BETTER_AUTH_SECRET, `link:user:${c.var.user.id}`, LINK_LOOKUPS_PER_USER)
