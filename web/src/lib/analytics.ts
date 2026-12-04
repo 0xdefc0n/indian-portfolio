@@ -18,6 +18,38 @@ import type { CaptureResult, PostHog } from "posthog-js/dist/module.no-external"
 
 import { analyticsPath, cleanUrl, mayRecord } from "@/lib/analytics-url"
 
+/**
+ * Named events for the main actions (owner, 2026-12-04). Only these names, and only fixed values as properties: never
+ * a name, email, PAN, fund, amount or anything the user typed. Install and launch counts also come here from
+ * api.metric. Nothing about the FIRE calculator's inputs is sent (plan §21.3).
+ */
+export type AnalyticsEvents = {
+  login_started: { method: "google" | "email" | "qr" }
+  statement_upload_started: { asset: "mf" | "listed"; source: "cas" | "cdsl" | "broker" }
+  statement_added: { type: "cas" | "holdings" | "tradebook"; new_member: boolean }
+  statement_queued: Record<string, never>
+  /** `code`: the server's error code (password_required, file_locked…), "wrong_password", or "network". */
+  statement_upload_failed: { code: string }
+  statement_requested: { mode: "sent" | "manual" }
+  asset_added: { type: "fd" | "ppf" | "epf" | "gold" | "silver" | "sgb" }
+  sip_changed: { action: "skip" | "undo_skip" | "cancel" }
+  statement_deleted: { type: "statement" | "holdings" | "tradebook" }
+  member_removed: Record<string, never>
+  fire_plan_saved: Record<string, never>
+  data_exported: Record<string, never>
+  account_deleted: Record<string, never>
+  install_prompt_shown: Record<string, never>
+  install_accepted: Record<string, never>
+  install_dismissed: Record<string, never>
+  app_installed: Record<string, never>
+  launch_standalone: Record<string, never>
+  launch_shortcut: Record<string, never>
+}
+
+type Pending = [string, Record<string, unknown>]
+const pending: Pending[] = [] // events before PostHog has loaded (it loads when the page is idle)
+
+let enabled = false
 let ph: PostHog | null = null
 let appScreens = 0 // signed-in screens on show (root.tsx SignedIn)
 let recording = false
@@ -34,6 +66,7 @@ function trackingRefused() {
 export function startAnalytics() {
   const key = import.meta.env.VITE_POSTHOG_KEY
   if (!key || trackingRefused()) return
+  enabled = true
   const load = () => {
     // The build without the remote-script loader: nothing is ever fetched from PostHog to run on the page. (The
     // "slim" build plus its extension bundle came out larger, 2026-12.)
@@ -41,6 +74,23 @@ export function startAnalytics() {
   }
   if ("requestIdleCallback" in window) requestIdleCallback(load, { timeout: 5000 })
   else setTimeout(load, 2000)
+}
+
+/** Counts one of the named events. Without analytics (no key, Do Not Track…) it does nothing. */
+export function track<E extends keyof AnalyticsEvents>(
+  name: E,
+  ...[props]: AnalyticsEvents[E] extends Record<string, never> ? [] : [AnalyticsEvents[E]]
+) {
+  if (!enabled) return
+  if (ph) send(name, props ?? {})
+  else if (pending.length < 50) pending.push([name, props ?? {}])
+}
+
+/** An error code safe to send: the server's own codes are snake_case words; anything else is "other". */
+export const errorCode = (code: unknown) => (typeof code === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(code) ? code : "other")
+
+function send(name: string, props: Record<string, unknown>) {
+  ph?.capture(name, props, { send_instantly: true }) // many are followed by a page change
 }
 
 /** A signed-in screen is showing: no recording while it is. Returns the cleanup, for useEffect. */
@@ -82,6 +132,7 @@ function init(posthog: PostHog, key: string) {
     loaded: () => {
       posthog.register({ $geoip_disable: true }) // PostHog sees Cloudflare's address, not the visitor's (the relay)
       ph = posthog
+      for (const [name, props] of pending.splice(0)) send(name, props)
       void syncRecording()
     },
   })

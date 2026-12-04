@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { Skeleton } from "@/components/ui/skeleton"
+import { track } from "@/lib/analytics"
 import { api, ApiFailure, auth, type Device, type Me, SignedOut, type Usage, type UsageItem } from "@/lib/api"
 import { openMembers } from "@/lib/members-dialog"
 import { installFromMenu, useInstall } from "@/lib/pwa"
@@ -35,6 +36,7 @@ function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     setError(null)
     try {
       await api.deleteAccount()
+      track("account_deleted")
       window.location.assign("/login?deleted=1")
     } catch (err) {
       if (err instanceof SignedOut) return
@@ -257,6 +259,7 @@ export function SettingsPage({ me }: { me: Me }) {
     setExporting(true)
     try {
       await api.downloadMyData()
+      track("data_exported")
       toast.success("Your data is downloading.")
     } catch (e) {
       if (!(e instanceof SignedOut)) toast.error((e as Error).message)

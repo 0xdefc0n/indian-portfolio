@@ -136,6 +136,14 @@ time on page, scroll depth, and clicks with no text or attributes. Session recor
 out (never `/fire` or `/login/verify`), with inputs masked. Nobody is identified, so there's no link to an account.
 No visitor IP (the relay doesn't forward it, and GeoIP is off). Do Not Track / Global Privacy Control: not loaded.
 
+Named events (`track()` in `web/src/lib/analytics.ts`; fixed values only, never names, amounts or typed text):
+`login_started` (google / email / qr), `statement_upload_started`, `statement_added` (cas / holdings / tradebook),
+`statement_queued`, `statement_upload_failed` (the server's error code, `wrong_password` or `network`),
+`statement_requested`, `asset_added` (fd / ppf / epf / gold / silver / sgb), `sip_changed` (skip / undo_skip / cancel),
+`statement_deleted`, `member_removed`, `fire_plan_saved`, `data_exported`, `account_deleted`, and the install and
+launch counts from `api.metric`. Sign-up buttons on public pages carry `cta` (hero / bottom / header / blog / fire) on
+their click events. A useful first funnel: `$pageview` on `/` → `cta` click → `login_started` → `statement_added`.
+
 Turning it on (production only; staging and local builds have no key, so nothing loads):
 1. **Create the project** at posthog.com in the **EU** region (`POSTHOG_REGION` in `worker/wrangler.jsonc` env.production
    is `eu`; change both together).

@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { AssetDetails } from "@/components/asset-details"
+import { track } from "@/lib/analytics"
 import { ApiFailure, api, SignedOut } from "@/lib/api"
 import type { AssetRow } from "@/lib/assets"
 import { day, inr } from "@/lib/format"
@@ -289,6 +290,7 @@ export function AssetForm({ open, asset, member, group = "fixed", preset, embedd
       setError,
       setBusy,
     )
+    if (ok && !asset) track("asset_added", { type })
     if (ok) onSaved()
   }
 

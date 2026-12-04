@@ -15,9 +15,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { QueuedUpload } from "@/components/jobs"
+import { errorCode, track } from "@/lib/analytics"
 import {
-  type AddedBrokerFile, type AddedStatement, ApiFailure, api, type BrokerOwner, type MemberSummary, type QueuedUpload as Queued, SignedOut,
-  waitForPortfolio,
+  type AddedBrokerFile, type AddedStatement, ApiFailure, api, type BrokerOwner, isOffline, type MemberSummary, type QueuedUpload as Queued,
+  SignedOut, waitForPortfolio,
 } from "@/lib/api"
 import { day } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -231,6 +232,10 @@ function UpdatingDashboard({ added, onDone }: { added: Added; onDone: () => void
     const finish = async () => {
       if (ctl.signal.aborted) return
       report(added)
+      track("statement_added", {
+        type: !("kind" in added) ? "cas" : added.kind === "TRADEBOOK" ? "tradebook" : "holdings",
+        new_member: added.member.created,
+      })
       // A statement that made a new member: is it someone already added from a broker file (D29)?
       if (!("kind" in added) && added.member.created) {
         const list = await api.members().catch(() => [])
@@ -288,6 +293,7 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
     setBusy(true)
     setPhase("uploading")
     setProblem(null)
+    if (!owner) track("statement_upload_started", { asset: kind, source: kind === "mf" ? "cas" : source })
     try {
       let result: Awaited<ReturnType<typeof api.addStatement>>
       for (let attempt = 0; ; attempt++) {
@@ -304,6 +310,7 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
       setWhose(null)
       if ("job" in result) {
         setQueued(result.job) // 202: parked until an engine slot is free
+        track("statement_queued")
         onQueued()
       } else {
         setAdded(result)
@@ -311,6 +318,11 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
       }
     } catch (err) {
       if (err instanceof SignedOut) return
+      if (!(err instanceof ApiFailure && err.code === "needs_member")) {
+        const code = !(err instanceof ApiFailure) ? (isOffline(err) ? "network" : "other")
+          : err.code === "password_required" && err.data.typed === true ? "wrong_password" : errorCode(err.code)
+        track("statement_upload_failed", { code })
+      }
       if (err instanceof ApiFailure && err.code === "needs_member") {
         // A broker file with no PAN and no member it clearly belongs to: ask (nothing was stored).
         setWhose({ kind: err.data.kind === "TRADEBOOK" ? "TRADEBOOK" : "HOLDINGS", broker: String(err.data.broker_name ?? ""),

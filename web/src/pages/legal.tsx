@@ -99,21 +99,12 @@ export function PrivacyPage() {
         </p>
       </Section>
 
-      <Section title="Visit statistics">
+      <Section title="Usage analytics">
         <p>
-          To see which pages people use and where they get stuck, we count visits with Cloudflare Web Analytics and
-          PostHog. They get the page address, how long you stayed, where on the page you clicked, and your browser and
-          screen size. Inside the app they get only the name of the tab or page, never its text, so never your
-          portfolio, names or amounts.
-        </p>
-        <p>
-          On our public pages (home, blog and sign-in), PostHog may also record the visit: scrolling, clicks and the page
-          as you saw it, with anything you type hidden. Nothing is recorded once you're signed in.
-        </p>
-        <p>
-          PostHog keeps a random ID in your browser so repeat visits count once. It isn't linked to your account, email
-          or name, and PostHog doesn't get your network address. If your browser sends Do Not Track or Global Privacy
-          Control, PostHog isn't loaded at all.
+          We use analytics tools to see how PocketFolio is used, like which pages are visited, for how long and which
+          features are used, so we can improve it. They never get your portfolio, names, amounts or anything you type,
+          and aren't linked to your account. Visits to our public pages may be recorded to help us fix problems. Nothing
+          is recorded once you're signed in.
         </p>
       </Section>
 

@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { AssumptionsPanel, FireInputsPanel, FireResults, type PortfolioSource, type ResultView } from "@/components/fire-calculator"
 import { Panel } from "@/components/panel"
 import { Button } from "@/components/ui/button"
+import { track } from "@/lib/analytics"
 import { api, type SavedFirePlan, SignedOut } from "@/lib/api"
 import { type Buckets, DEFAULTS, type FireInputs, plan, sanitize, scenarios } from "@/lib/fire"
 import { NOT_ADVICE_FIRE } from "@/lib/fire-content"
@@ -87,6 +88,7 @@ export function FireTab({ holdings, manual, sips, whose }: { holdings: HoldingLi
     try {
       const r = await api.saveFirePlan({ v: 1, inputs: mine, overrides })
       setSaved({ at: r.updated_at, text: current })
+      track("fire_plan_saved")
       toast.success("Plan saved")
     } catch (e) {
       if (!(e instanceof SignedOut)) toast.error("Couldn't save the plan. Try again.")

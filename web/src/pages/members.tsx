@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SamePerson } from "@/components/statement-upload"
+import { track } from "@/lib/analytics"
 import { api, type BrokerHoldings, type MemberSummary, SignedOut, type StatementKind, type Tradebook } from "@/lib/api"
 import { day } from "@/lib/format"
 import { type AssetRow, useAssets, valued } from "@/lib/assets"
@@ -85,6 +86,7 @@ function DeleteDialog({ member, assets, onClose, onDone }: { member: MemberSumma
     setError(null)
     try {
       await api.deleteMember(member.id)
+      track("member_removed")
       toast.success(`${displayName(member)} removed`)
       onDone()
     } catch (err) {
@@ -130,6 +132,7 @@ function DeleteStatementDialog({ target, onClose, onDone }: {
     setError(null)
     try {
       await api.deleteStatement(target.statement.id)
+      track("statement_deleted", { type: "statement" })
       toast.success("Statement deleted")
       onDone()
     } catch (err) {
@@ -185,6 +188,7 @@ function BrokerFiles({ holdings, tradebooks, onChanged }: { holdings: BrokerHold
     setBusy(id)
     try {
       await (kind === "holdings" ? api.deleteBrokerFile(id) : api.deleteTradebook(id))
+      track("statement_deleted", { type: kind })
       toast.success(kind === "holdings" ? "Holdings statement removed" : "Tradebook removed", { description: "Updating your dashboard…" })
       onChanged()
     } catch (err) {

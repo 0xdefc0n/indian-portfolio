@@ -70,7 +70,7 @@ export function PublicShell({ children, home = true, footer = true, nav = true, 
           <ThemeToggle />
           {nav && (
             <Button variant="outline" className="h-11 rounded-xl px-4" asChild>
-              {signedIn ? <a href="/">Your portfolio</a> : <Link href="/login">Sign in</Link>}
+              {signedIn ? <a href="/">Your portfolio</a> : <Link href="/login" data-ph-capture-attribute-cta="header">Sign in</Link>}
             </Button>
           )}
         </div>

@@ -80,7 +80,7 @@ export function FirePage() {
                   you're already running. Change any number, and save the plan if you want to come back to it.
                 </p>
                 <Button className="mt-4 h-11 rounded-xl px-5" asChild>
-                  {signedIn ? <Link href="/#fire">Open my FIRE plan</Link> : <Link href="/login">Use my real portfolio</Link>}
+                  {signedIn ? <Link href="/#fire">Open my FIRE plan</Link> : <Link href="/login" data-ph-capture-attribute-cta="fire">Use my real portfolio</Link>}
                 </Button>
               </Panel>
             }
