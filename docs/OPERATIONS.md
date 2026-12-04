@@ -145,8 +145,8 @@ launch counts from `api.metric`. Sign-up buttons on public pages carry `cta` (he
 their click events. A useful first funnel: `$pageview` on `/` → `cta` click → `login_started` → `statement_added`.
 
 Turning it on (production only; staging and local builds have no key, so nothing loads):
-1. **Create the project** at posthog.com in the **EU** region (`POSTHOG_REGION` in `worker/wrangler.jsonc` env.production
-   is `eu`; change both together).
+1. **The project** is on PostHog's **US** Cloud (owner, 2026-12-04). `POSTHOG_REGION` in `worker/wrangler.jsonc`
+   env.production is `us`; if the project ever moves region, change it to match.
 2. **Project settings:** Session replay → on (keep "Mask all inputs" on; network and console capture off). Autocapture
    and heatmaps → on. Web analytics → on. Under IP data capture, turn on "Discard client IP data".
 3. **GitHub → repository Settings → Secrets and variables → Actions → Variables:** add `POSTHOG_KEY` = the project's
