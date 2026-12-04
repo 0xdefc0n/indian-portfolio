@@ -36,6 +36,8 @@ jobs:
         working-directory: web
         env:
           SITE_ENV: production
+          # Product analytics (web/src/lib/analytics.ts): the PostHog project key, a repository variable. Unset → off.
+          VITE_POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
       - run: npm ci
         working-directory: worker
       - run: npx wrangler d1 migrations apply DB --remote --env production

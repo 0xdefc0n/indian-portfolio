@@ -71,7 +71,7 @@ function PostCta() {
       </p>
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button className="h-11 rounded-xl px-5" asChild>
-          {signedIn ? <Link href="/">Open your portfolio</Link> : <Link href="/login">Get started free</Link>}
+          {signedIn ? <Link href="/">Open your portfolio</Link> : <Link href="/login" data-ph-capture-attribute-cta="blog">Get started free</Link>}
         </Button>
         <Link href="/security" className="inline-flex min-h-11 items-center text-sm text-primary underline-offset-4 hover:underline">
           How your data is kept private

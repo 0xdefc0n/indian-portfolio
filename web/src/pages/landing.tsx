@@ -101,7 +101,7 @@ function Hero() {
         <p className="mt-4 hidden max-w-[560px] text-[19px] leading-[1.55] text-muted-foreground md:mt-6 md:block">{HERO_SUB}</p>
         <p className="mt-4 text-[17px] leading-[1.55] text-muted-foreground md:hidden">{HERO_SUB_PHONE}</p>
         <div className="mt-[26px] flex flex-col gap-2.5 md:mt-9 md:flex-row md:flex-wrap md:gap-3">
-          <Link href="/login" className={goldButton}>
+          <Link href="/login" className={goldButton} data-ph-capture-attribute-cta="hero">
             Get started free
             <ArrowRightIcon className="size-[18px]" aria-hidden />
           </Link>
@@ -522,7 +522,7 @@ function Closing() {
         <h2 id="closing" className="mx-auto max-w-[720px] text-[30px] leading-tight font-semibold tracking-[-0.02em] md:text-[40px]">See your family's wealth in one place</h2>
         <p className="mx-auto mt-3 max-w-[560px] text-base leading-normal text-muted-foreground md:mt-3.5 md:text-[17px]">Free forever, for the whole family. Start with one statement and add the others when you have them.</p>
         <div className="mt-6 flex flex-col justify-center gap-1.5 md:mt-8 md:flex-row md:flex-wrap md:gap-3">
-          <Link href="/login" className={goldButton}>Get started free</Link>
+          <Link href="/login" className={goldButton} data-ph-capture-attribute-cta="bottom">Get started free</Link>
         </div>
       </div>
     </section>

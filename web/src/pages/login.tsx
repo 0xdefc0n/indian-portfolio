@@ -9,6 +9,7 @@ import { QrLogin } from "@/components/qr-login"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { track } from "@/lib/analytics"
 import { api, appFetchInit, auth, safeNext } from "@/lib/api"
 import { isStandalone, returningUser } from "@/lib/install"
 import { installFromMenu, useInstall } from "@/lib/pwa"
@@ -50,6 +51,7 @@ export function LoginPage() {
   }, [])
 
   async function google() {
+    track("login_started", { method: "google" })
     setBusy("google")
     setError(null)
     try {
@@ -68,6 +70,7 @@ export function LoginPage() {
     try {
       const token = await turnstile.getToken()
       await auth.emailLink(email.trim(), token)
+      track("login_started", { method: "email" })
       setSentTo(email.trim())
     } catch (err) {
       setError((err as Error).message)
@@ -199,7 +202,7 @@ export function LoginPage() {
         </Button>
         <p className="text-xs text-muted-foreground">We'll email you a sign-in link and a 6-digit code. No password needed.</p>
       </form>
-      <Button variant="outline" size="lg" className="mt-3 h-11 w-full" onClick={() => setQr(true)} disabled={busy !== null}>
+      <Button variant="outline" size="lg" className="mt-3 h-11 w-full" onClick={() => { track("login_started", { method: "qr" }); setQr(true) }} disabled={busy !== null}>
         <QrCodeIcon /> Log in with QR
       </Button>
       <p className="mt-6 text-xs text-muted-foreground">

@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { track } from "@/lib/analytics"
 import { api, type Sip, type SipRef, SignedOut } from "@/lib/api"
 import { day, inr, per } from "@/lib/format"
 import { nextRun, upcomingSkip } from "@/lib/sips"
@@ -22,10 +23,11 @@ export function SipActions({ sip, onChanged }: { sip: Sip; onChanged: () => void
   const skipped = upcomingSkip(sip)
   const next = nextRun(sip)
 
-  async function run(work: () => Promise<unknown>, done: string) {
+  async function run(work: () => Promise<unknown>, done: string, action: "skip" | "undo_skip") {
     setBusy(true)
     try {
       await work()
+      track("sip_changed", { action })
       toast.success(done, { description: "Updating your dashboard…" })
       onChanged()
     } catch (err) {
@@ -46,12 +48,12 @@ export function SipActions({ sip, onChanged }: { sip: Sip; onChanged: () => void
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Changed it with your broker? Tell PocketFolio.</DropdownMenuLabel>
           {skipped ? (
-            <DropdownMenuItem onSelect={() => run(() => api.undoSkipSip(refOf(sip)), `The ${short(skipped)} instalment is back`)}>
+            <DropdownMenuItem onSelect={() => run(() => api.undoSkipSip(refOf(sip)), `The ${short(skipped)} instalment is back`, "undo_skip")}>
               Undo skip of {short(skipped)}
             </DropdownMenuItem>
           ) : (
             next && (
-              <DropdownMenuItem onSelect={() => run(() => api.skipSip(refOf(sip), next.due), `Skipped the ${short(next.due)} instalment`)}>
+              <DropdownMenuItem onSelect={() => run(() => api.skipSip(refOf(sip), next.due), `Skipped the ${short(next.due)} instalment`, "skip")}>
                 Skip next instalment ({short(next.due)})
               </DropdownMenuItem>
             )
@@ -84,6 +86,7 @@ function CancelSipDialog({ sip, onClose, onDone }: { sip: Sip | null; onClose: (
     setError(null)
     try {
       await api.cancelSip(refOf(sip))
+      track("sip_changed", { action: "cancel" })
       toast.success("SIP cancelled", { description: "Updating your dashboard…" })
       onDone()
     } catch (err) {

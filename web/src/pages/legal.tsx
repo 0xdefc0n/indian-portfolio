@@ -99,6 +99,15 @@ export function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="Usage analytics">
+        <p>
+          We use analytics tools to see how PocketFolio is used, like which pages are visited, for how long and which
+          features are used, so we can improve it. They never get your portfolio, names, amounts or anything you type,
+          and aren't linked to your account. Visits to our public pages may be recorded to help us fix problems. Nothing
+          is recorded once you're signed in.
+        </p>
+      </Section>
+
       <Section title="How long we keep it">
         <ul>
           <li>For as long as you have an account, until you delete a statement, a member or the whole account.</li>

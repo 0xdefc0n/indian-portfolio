@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { track } from "@/lib/analytics"
 import { api, type StatementRequestResult } from "@/lib/api"
 import { day } from "@/lib/format"
 
@@ -73,6 +74,7 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
     setError(null)
     try {
       const res = await api.requestStatement(body)
+      track("statement_requested", { mode: res.mode })
       setResult({ ...res, email: body.email, from: body.from_date, to: body.to_date })
     } catch (err) {
       setError((err as Error).message)

@@ -10,6 +10,7 @@ import { InstallSheet, OfflinePanel, ThemeColorSync, UpdatePrompt } from "@/comp
 import { Toaster } from "@/components/ui/sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { enterAppScreen } from "@/lib/analytics"
 import { deviceLine, isOffline, type Me, onSignedOutHome, SignedOut } from "@/lib/api"
 import { forgetMe, loadMe, signedInThisLoad } from "@/lib/me"
 import { openMembers, useMembersDialog } from "@/lib/members-dialog"
@@ -38,6 +39,7 @@ function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
     })
   }
   useEffect(load, [])
+  useEffect(enterAppScreen, []) // no session recording on a signed-in screen (lib/analytics.ts)
   useReloadWhenOnline(load, offline)
   useEffect(() => {
     if (me?.consent_ok) countLaunch()

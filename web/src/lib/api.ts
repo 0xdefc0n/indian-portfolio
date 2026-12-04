@@ -1,5 +1,7 @@
 import type { Asset as CalcAsset, RateTable } from "@manual-assets"
 
+import { track } from "@/lib/analytics"
+
 export type Account = { depository: string; broker: string; funds: number | null; value: number | null }
 
 export type Member = {
@@ -644,6 +646,7 @@ export const api = {
   metric: (name: Metric) => {
     if (sentMetrics.has(name)) return
     sentMetrics.add(name)
+    track(name) // product analytics too (lib/analytics.ts), which also sees signed-out installs
     fetch("/api/metrics", appFetchInit({ ...json({ metric: name }), keepalive: true })).catch(() => undefined)
   },
   requestStatement: (body: { pan: string; email: string; from_date: string; to_date: string; password: string }) =>

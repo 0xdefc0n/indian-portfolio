@@ -29,7 +29,9 @@ export default defineConfig(({ isSsrBuild }) => ({
         // screens/: install-dialog screenshots, fetched only by the browser's install UI. blog/: prerendered posts; the
         // service worker answers navigations with the app shell anyway, which renders the post itself. og/: share
         // images, fetched by link previews, never by the app. landing.html: only ever served by the Worker, on "/".
-        globIgnores: ['screens/**', 'blog/**', 'blog.html', 'og/**', 'landing.html'],
+        // module.no-external-* and posthog-recorder-*: PostHog (src/lib/analytics.ts), fetched only when analytics
+        // loads, and never needed offline.
+        globIgnores: ['screens/**', 'blog/**', 'blog.html', 'og/**', 'landing.html', 'assets/module.no-external-*.js', 'assets/posthog-recorder-*.js'],
         // "/" isn't answered from the precache: the Worker decides between the landing page and the app (plan §21.2,
         // M25b), so a signed-out visitor who has the service worker still gets the landing page. Offline, the app
         // shell answers instead (below), as before.
