@@ -13,6 +13,8 @@ declare global {
     SUPPORT_FORWARD_TO?: string
     /** Cloudflare Notifications webhook → Telegram (M16): the cf-webhook-auth secret. */
     NOTIFY_WEBHOOK_SECRET?: string
+    /** The x-health-key for GET /api/health/deep (security audit F-04): at least 32 characters; unset → 404. */
+    HEALTH_CHECK_KEY?: string
   }
   namespace Cloudflare {
     interface Env {
@@ -22,6 +24,7 @@ declare global {
       TELEGRAM_CHAT_ID?: string
       SUPPORT_FORWARD_TO?: string
       NOTIFY_WEBHOOK_SECRET?: string
+      HEALTH_CHECK_KEY?: string
     }
   }
 }

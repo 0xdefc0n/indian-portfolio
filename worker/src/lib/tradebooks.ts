@@ -85,14 +85,18 @@ export async function uploadTradebook(t: Tenant, memberId: unknown, bytes: Uint8
     return new ApiError(422, code)
   }
 
-  const slot = await engineApi.acquire(env, { cls: 'fast', wait: false })
+  const slot = await engineApi.acquire(env, { cls: 'fast', wait: false, owner: t.householdId })
   if (!slot.ok) {
     console.log('tradebook_busy', { ms: Date.now() - started })
     throw new ApiError(503, 'engine_busy', { retry_after: slot.code === 'busy' ? Math.max(5, Math.min(60, slot.eta_s)) : slot.retry_after })
   }
   const parsed = await engineApi.parse(env, slot, { bytes, password: pan, kind: 'TRADEBOOK' })
   if (!parsed.ok) {
-    if (parsed.code === 'parse_timeout') throw new ApiError(504, 'parse_timeout')
+    if (parsed.code === 'engine_busy') throw new ApiError(503, 'engine_busy', { retry_after: 10 }) // not the file's fault
+    if (parsed.code === 'parse_timeout') {
+      await takeQuota(env, [failQuota(t.userId)]).catch(() => undefined) // counts as a failed parse (audit NV-04)
+      throw new ApiError(504, 'parse_timeout')
+    }
     throw await fail(FAILURES[parsed.code] ?? 'parse_error')
   }
   if (parsed.kind !== 'TRADEBOOK') throw await fail('parse_error')
@@ -211,9 +215,14 @@ export async function setStockCost(t: Tenant, cost: StockCost, audit: D1Prepared
   const memberId = await t.assertMember(cost.member_id)
   const key = await isinKey(t, memberId, cost.isin)
   const db = t.env.DB
-  const existing = await db.prepare('SELECT id FROM stock_cost WHERE household_id = ?1 AND isin_key = ?2').bind(t.householdId, key).first<{ id: string }>()
+  const existing = await db.prepare('SELECT id, cost_enc FROM stock_cost WHERE household_id = ?1 AND isin_key = ?2').bind(t.householdId, key).first<{ id: string; cost_enc: number[] }>()
   const id = existing?.id ?? crypto.randomUUID()
   const vault = await t.vault()
+  // The same price again changes nothing: no write, no rebuild (updated_at is in the build's inputs: audit F-05).
+  if (existing) {
+    const cur = JSON.parse(await vault.openText(stockCostKey(id), existing.cost_enc)) as { isin: string; avg_price: number; since: string | null }
+    if (cur.isin === cost.isin && cur.avg_price === cost.avg_price && (cur.since ?? null) === cost.since) return { ...cost, member_id: memberId }
+  }
   const sealed = await vault.sealText(stockCostKey(id), JSON.stringify({ isin: cost.isin, avg_price: cost.avg_price, since: cost.since }))
   const res = await db.batch([
     db

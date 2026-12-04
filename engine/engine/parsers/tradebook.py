@@ -24,6 +24,14 @@ from datetime import date, datetime, timedelta
 from typing import Callable
 
 MAX_ROWS = 100_000
+# A workbook's cell grid is sized by its farthest cell, not by its content: one cell at XFD1048576 in a 2 KB file
+# is a 17-billion-cell grid. A tradebook is ~10-30 columns; 100,000 rows of 50 columns fit.
+MAX_COLS = 256
+MAX_CELLS = 5_000_000
+# Excel's own spinCount (key-derivation rounds) for an encrypted workbook. The file chooses it (up to 10 million) and
+# every candidate password pays it, so more is refused, and all the tries together are capped too.
+MAX_SPIN = 100_000
+MAX_SPIN_WORK = 2_500_000
 HEADER_SCAN_ROWS = 60
 PAN_RE = re.compile(r"\b([A-Z]{5}[0-9]{4}[A-Z])\b")
 ISIN_RE = re.compile(r"^IN[A-Z0-9]{10}$")
@@ -36,6 +44,9 @@ class TradebookError(Exception):
     def __init__(self, code: str, message: str = ""):
         super().__init__(message or code)
         self.code = code
+
+    def __reduce__(self):  # keeps the code when it crosses from the parse child process (isolate.py)
+        return type(self), (self.code, str(self))
 
 
 def norm(h: object) -> str:
@@ -61,9 +72,11 @@ def _decrypt(data: bytes, passwords: list[str]) -> bytes:
     office = msoffcrypto.OfficeFile(io.BytesIO(data))
     if not office.is_encrypted():
         return data
-    for pw in passwords:
-        if not pw:
-            continue
+    spin = spin_count(office)
+    if spin > MAX_SPIN:
+        raise TradebookError("parse_error", "This file's encryption settings are not supported")
+    tries = [pw for pw in passwords if pw][: max(1, MAX_SPIN_WORK // max(spin, 1))]
+    for pw in tries:
         try:
             office = msoffcrypto.OfficeFile(io.BytesIO(data))
             office.load_key(password=pw)
@@ -73,6 +86,14 @@ def _decrypt(data: bytes, passwords: list[str]) -> bytes:
         except Exception:  # wrong password (the library raises several classes)
             continue
     raise TradebookError("wrong_password", "This file is password-protected")
+
+
+def spin_count(office: object) -> int:
+    """The key-derivation rounds an encrypted Office file asks for (agile encryption; others use a fixed count)."""
+    info = getattr(office, "info", None)
+    if getattr(office, "type", None) == "agile" and isinstance(info, dict):
+        return int(info.get("spinValue") or 0)
+    return 0
 
 
 def _cell(v: object) -> object:
@@ -97,8 +118,10 @@ def read_sheets(data: bytes, passwords: list[str] | None = None) -> list[list[li
             wb = CalamineWorkbook.from_filelike(io.BytesIO(data))
             sheets = []
             for name in wb.sheet_names:
-                rows = wb.get_sheet_by_name(name).to_python(skip_empty_area=False)
-                sheets.append([[_cell(c) for c in r] for r in rows[:MAX_ROWS]])
+                sheet = wb.get_sheet_by_name(name)
+                check_extent(sheet, MAX_COLS, MAX_CELLS)
+                rows = sheet.to_python(skip_empty_area=False, nrows=MAX_ROWS)
+                sheets.append([[_cell(c) for c in r] for r in rows])
             return _order_sheets(sheets)
         except (zipfile.BadZipFile, ValueError, OSError, Exception) as e:  # calamine raises its own classes
             if isinstance(e, TradebookError):
@@ -114,6 +137,15 @@ def read_sheets(data: bytes, passwords: list[str] | None = None) -> list[list[li
     sample = (text or "")[:4096]
     delim = "\t" if sample.count("\t") > sample.count(",") else (";" if sample.count(";") > sample.count(",") else ",")
     return [[r for r in csv.reader(io.StringIO(text or ""), delimiter=delim)][:MAX_ROWS]]
+
+
+def check_extent(sheet, max_cols: int, max_cells: int) -> None:
+    """Refuse a calamine sheet whose grid (A1 to its farthest cell, as to_python builds it) is too big, before any of
+    it becomes Python objects. The grid calamine itself built is bounded by the parse child's memory cap."""
+    end = sheet.end
+    rows, cols = (end[0] + 1, end[1] + 1) if end else (0, 0)
+    if cols > max_cols or rows * cols > max_cells:
+        raise TradebookError("parse_error", "This workbook's sheets are too large")
 
 
 def _order_sheets(sheets: list[list[list]]) -> list[list[list]]:

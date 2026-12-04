@@ -103,8 +103,9 @@ export function PrivacyPage() {
         <ul>
           <li>For as long as you have an account, until you delete a statement, a member or the whole account.</li>
           <li>
-            Deleting your account erases everything at once, and destroys your family's key, so it can never be read
-            again.
+            Deleting your account erases everything at once and destroys your family's key. Our database's restore
+            points, kept by Cloudflare for 30 days, still hold a copy from before the deletion until they expire. After
+            30 days nothing of yours can be read again.
           </li>
           <li>
             If nobody signs in for {INACTIVE_PERIOD}, we email you, and 2 days later we delete the account unless you
@@ -227,8 +228,10 @@ export function SecurityPage() {
       </Section>
       <Section title="Delete anytime, for good">
         <p>
-          When you delete your account we destroy your family's key first, so nothing of yours can ever be read again,
-          then delete the data itself permanently.
+          When you delete your account we destroy your family's key first, then delete the data itself. The only copy
+          left is in our database's restore points, which Cloudflare keeps for 30 days. We use them only to recover
+          from an outage, and if we ever restored one, we would delete your account again straight away. Once they
+          expire, nothing of yours can be read again.
         </p>
       </Section>
       <Section title="We'll always tell you">

@@ -283,6 +283,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_OTP: "That code didn't work. Check it and try again.",
   OTP_EXPIRED: "That code has expired. Send a new one.",
   TOO_MANY_ATTEMPTS: "Too many tries with that code. Send a new one.",
+  otp_other_browser: "Type the code in the browser where you asked for it, or send a new code from here.",
   invalid_name: "Enter a name of 1 to 60 characters.",
   not_found: "That's no longer here. Reload to see the latest.",
   // Uploads (plan §10.1 A–C, §11)
@@ -374,9 +375,22 @@ function messageFor(status: number, code: string | null, data: Record<string, un
   return typeof data.message === "string" ? data.message : `Request failed (${status})`
 }
 
-/** Only same-site paths: never send people to another origin after sign-in. */
-export function safeNext(next: string | null | undefined): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/"
+/**
+ * Where to go after sign-in: a same-origin path, else "/". Never another origin. Checked on the resolved URL, not the
+ * string: browsers read `/\host` as `//host`, and drop tabs and newlines inside a URL (security audit F-06).
+ */
+export function safeNext(next: string | null | undefined, origin: string = typeof window === "undefined" ? "https://pocketfolio.in" : window.location.origin): string {
+  // Backslashes and control characters (tab, CR, LF and the rest of C0, plus DEL) never appear in our own paths.
+  // oxlint-disable-next-line no-control-regex
+  if (!next || !next.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(next)) return "/"
+  let url: URL
+  try {
+    url = new URL(next, origin)
+  } catch {
+    return "/"
+  }
+  if (url.origin !== origin || url.pathname.startsWith("/login")) return "/"
+  return url.pathname + url.search + url.hash
 }
 
 /**
@@ -410,8 +424,18 @@ async function consentGate(r: Response): Promise<void> {
   throw new SignedOut("Consent required")
 }
 
+/**
+ * Every API call carries x-pf-fetch: 1. A link or form from another site can't add a header, so the server can tell
+ * the app's own calls from a cross-site navigation (security audit F-14).
+ */
+export function appFetchInit(init: RequestInit = {}): RequestInit {
+  const headers = new Headers(init.headers)
+  headers.set("x-pf-fetch", "1")
+  return { ...init, headers }
+}
+
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init)
+  const r = await fetch(url, appFetchInit(init))
   // Global 401 handler (plan §13 item 8): the session ended, so go to /login and come back here afterwards.
   if (r.status === 401 && !url.startsWith("/api/auth/")) {
     goToLogin()
@@ -513,6 +537,8 @@ export type AppConfig = {
 export const auth = {
   emailLink: (email: string, turnstile_token: string) => call<{ ok: true }>("/api/login/email", json({ email, turnstile_token })),
   verifyCode: (email: string, otp: string) => call<unknown>("/api/auth/sign-in/email-otp", json({ email, otp })),
+  /** The masked address an emailed link signs in to, without using the link (security audit F-07). */
+  linkInfo: (token: string) => call<{ ok: true; email: string }>("/api/login/link-info", json({ token })),
   google: (next: string) =>
     call<{ url: string }>("/api/auth/sign-in/social", json({ provider: "google", callbackURL: next, errorCallbackURL: "/login?error=google" })),
   signOut: () => call<unknown>("/api/auth/sign-out", json({})),
@@ -523,7 +549,7 @@ export const auth = {
 
 /** Fetch with the global 401 handler, returning the raw response (for headers). */
 async function raw(url: string): Promise<Response> {
-  const r = await fetch(url)
+  const r = await fetch(url, appFetchInit())
   if (r.status === 401) {
     goToLogin()
     throw new SignedOut("Signed out")
@@ -618,7 +644,7 @@ export const api = {
   metric: (name: Metric) => {
     if (sentMetrics.has(name)) return
     sentMetrics.add(name)
-    fetch("/api/metrics", { ...json({ metric: name }), keepalive: true }).catch(() => undefined)
+    fetch("/api/metrics", appFetchInit({ ...json({ metric: name }), keepalive: true })).catch(() => undefined)
   },
   requestStatement: (body: { pan: string; email: string; from_date: string; to_date: string; password: string }) =>
     call<StatementRequestResult>("/api/kfintech/request", json(body)),
@@ -636,6 +662,7 @@ export const api = {
     return new Promise<AddedStatement | QueuedUpload | AddedBrokerFile>((resolve, reject) => {
       const xhr = new XMLHttpRequest()
       xhr.open("POST", "/api/statements")
+      xhr.setRequestHeader("x-pf-fetch", "1")
       xhr.upload.onload = () => onUploaded?.()
       xhr.onerror = () => reject(new ApiFailure("Couldn't reach PocketFolio. Check your connection and try again.", 0, null, {}))
       xhr.onload = async () => {

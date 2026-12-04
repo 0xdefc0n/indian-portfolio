@@ -21,6 +21,7 @@
 // would tie that household to a share it holds (§0.1).
 import { addDays, istToday, type Ymd, ymdToIso } from './amfi'
 import { TRACKED_UNSEEN_MS } from './store'
+import { consume } from '../lib/rate-limit'
 
 /** Shares and bonds (the engine's `equity_or_bond`). Funds and ETFs are INF and priced from AMFI's NAVs. */
 export const EQUITY_ISIN = /^IN[E9][0-9A-Z]{9}$/
@@ -349,6 +350,22 @@ export async function trackEquities(env: { MARKET: D1Database }, isins: string[]
       .bind(json, now, now - ASK_AGAIN_MS),
   ])
   return (ask?.results ?? []).map((r) => r.isin)
+}
+
+/** New share/bond price histories one household's files may ask for in a day (security audit NV-06). */
+export const PRICE_ASKS_PER_HOUSEHOLD_DAY = 1000
+
+/**
+ * The asks trackEquities returned, within the household's daily allowance (security audit NV-06): one household's
+ * files can't fill the shared pf-market queue and the price source's calls with ISINs of its choosing. Past it the
+ * asks are dropped; the shares stay tracked, so a later upload or the nightly price run picks them up.
+ */
+export async function capPriceAsks(env: { DB: D1Database; BETTER_AUTH_SECRET: string }, householdId: string, ask: string[], now = Date.now()): Promise<string[]> {
+  if (!ask.length) return ask
+  const rule = { window: 86_400, max: PRICE_ASKS_PER_HOUSEHOLD_DAY }
+  if ((await consume(env.DB, env.BETTER_AUTH_SECRET, `price-asks:household:${householdId}`, rule, now, ask.length)).allowed) return ask
+  console.log('price_asks_capped', ask.length)
+  return []
 }
 
 /** For a build: held shares whose history is still being fetched (the engine reads them fresh; build again later). */

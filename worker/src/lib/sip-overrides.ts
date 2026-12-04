@@ -62,7 +62,7 @@ async function insert(t: Tenant, ref: SipRef, key: string, kind: 'skip' | 'cance
 }
 
 /** Skip the SIP's next instalment (due today or later). Replaces an earlier upcoming skip of the same SIP. */
-export async function skipNext(t: Tenant, ref: SipRef, due: unknown, now = Date.now()): Promise<{ due: string }> {
+export async function skipNext(t: Tenant, ref: SipRef, due: unknown, now = Date.now()): Promise<{ due: string; changed: boolean }> {
   const today = todayIso(now)
   const last = ymdToIso(addDays(istToday(now), SKIP_AHEAD_DAYS))
   if (typeof due !== 'string' || !ISO_RE.test(due) || Number.isNaN(Date.parse(due)) || due < today || due > last) {
@@ -77,8 +77,9 @@ export async function skipNext(t: Tenant, ref: SipRef, due: unknown, now = Date.
   if (!(await insert(t, ref, key, 'skip', due, now, [clear]))) {
     const same = await db.prepare(`SELECT 1 FROM sip_override WHERE household_id = ?1 AND sip_key = ?2 AND kind = 'skip' AND due = ?3`).bind(t.householdId, key, due).first()
     if (!same) throw new ApiError(429, 'too_many_changes')
+    return { due, changed: false } // already skipped: nothing to rebuild (audit F-05)
   }
-  return { due }
+  return { due, changed: true }
 }
 
 /** Undo a skip that hasn't come yet. */

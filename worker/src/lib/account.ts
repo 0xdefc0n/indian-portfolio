@@ -15,7 +15,7 @@ import { stockCostKey } from './tradebooks'
 import { AUDIT_RETENTION_MS, type AuditEvent } from './audit'
 import { blobKeys, deletePrefix, openJson } from './blob'
 import { type Bytes, hmacHex, Vault } from './crypto'
-import type { DeletedEmailJob } from './email'
+import { type DeletedEmailJob, otpNonceIdentifier } from './email'
 import { shredHousehold } from './household'
 import { assetFieldKey } from './assets'
 import { type Asset, assetName, isMetalType, RATES, type RateTable, todayIst, valueAsset } from './manual-assets'
@@ -66,18 +66,23 @@ export async function deleteAccount(
 ): Promise<{ objects: number }> {
   const { userId, householdId, email } = target
   const now = opts.now ?? Date.now()
+  // Defence in depth (security audit hardening #39): the household must be this user's own. householdId comes from the
+  // server-set session today; this keeps a future caller from shredding someone else's household by mistake.
+  const owner = await env.DB.prepare('SELECT owner_user_id FROM household WHERE id = ?1').bind(householdId).first<{ owner_user_id: string }>()
+  if (owner && owner.owner_user_id !== userId) throw new Error('household owner mismatch')
   const { objects } = await shredHousehold(env, householdId)
   const addrLimit = await hmacHex(env.BETTER_AUTH_SECRET, `rl:login-email:addr:${email.toLowerCase()}`) // routes/auth.ts
+  const otpNonce = await otpNonceIdentifier(env.BETTER_AUTH_SECRET, email.toLowerCase()) // routes/auth.ts (audit F-08)
   const db = env.DB
   await db.batch([
     db.prepare('DELETE FROM quota WHERE subject IN (?1, ?2)').bind(`user:${userId}`, `household:${householdId}`),
     // email-OTP codes are keyed "{type}-otp-{email}", magic links carry the address in their JSON value
     db
       .prepare(
-        `DELETE FROM verification WHERE identifier IN ('sign-in-otp-' || ?1, 'email-verification-otp-' || ?1, 'forget-password-otp-' || ?1)
+        `DELETE FROM verification WHERE identifier IN ('sign-in-otp-' || ?1, 'email-verification-otp-' || ?1, 'forget-password-otp-' || ?1, ?2)
            OR (identifier LIKE 'magic-link:%' AND json_valid(value) AND json_extract(value, '$.email') = ?1)`,
       )
-      .bind(email.toLowerCase()),
+      .bind(email.toLowerCase(), otpNonce),
     db.prepare('DELETE FROM rate_limit WHERE key = ?1').bind(addrLimit),
     db.prepare('DELETE FROM "deviceCode" WHERE "userId" = ?1').bind(userId), // QR codes claimed by this user (M13)
     db.prepare('DELETE FROM user WHERE id = ?1').bind(userId), // cascades session, account, consent

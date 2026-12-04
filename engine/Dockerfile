@@ -1,12 +1,14 @@
 # PocketFolio engine (plan §14). linux/amd64, as Cloudflare Containers run it.
-FROM --platform=linux/amd64 python:3.12-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
+# Base images pinned by digest (security audit hardening #4): a moved tag can't change what the deploy builds.
+# To update: docker buildx imagetools inspect python:3.12-slim (and the uv image), then paste the new Digest.
+FROM --platform=linux/amd64 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
+COPY --from=ghcr.io/astral-sh/uv:0.11@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-FROM --platform=linux/amd64 python:3.12-slim
+FROM --platform=linux/amd64 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin engine
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app

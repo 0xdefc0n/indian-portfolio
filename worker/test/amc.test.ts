@@ -121,6 +121,18 @@ describe('polite fetcher', () => {
     expect(calls.map((c) => c.pathname)).toEqual(['/robots.txt', '/downloads/portfolio-disclosure/']) // robots once, never the refused ones
   })
 
+  it('security audit #27/#28: a redirect to another host is refused before any request goes there; a same-host redirect is followed; hostile robots.txt wildcards stay fast', async () => {
+    const calls = ppfasSite({ page: (u) => (u.pathname === '/moved' ? Response.redirect('https://elsewhere.example/x', 302) : u.pathname === '/hop' ? Response.redirect('https://amc.ppfas.com/downloads/portfolio-disclosure/', 302) : null) })
+    const http = new AmcFetcher(['amc.ppfas.com'], noSleep)
+    await expect(http.text('https://amc.ppfas.com/moved')).rejects.toBeInstanceOf(AmcDisallowed)
+    await expect(http.text('https://amc.ppfas.com/hop')).resolves.toContain('PPFAS_Monthly')
+    expect(calls.some((c) => c.hostname === 'elsewhere.example')).toBe(false)
+    const t0 = Date.now()
+    const hostile = parseRobots(`User-agent: *\nDisallow: /${'*a'.repeat(40)}b\n`)
+    expect(robotsAllows(hostile, `/${'a'.repeat(5000)}`)).toBe(true)
+    expect(Date.now() - t0).toBeLessThan(1000)
+  })
+
   it('waits at least a second between requests to the same host', async () => {
     ppfasSite()
     const waits: number[] = []

@@ -5,9 +5,12 @@
 //   3. has each attachment uploaded to the group as a file (owner's choice: files too, not only their names).
 // If neither the copy nor Telegram worked, the message is rejected, so the sender gets a bounce instead of silence.
 // Privacy (§0.1): the logs carry sizes, counts and outcomes only, never an address, subject or body.
+// Security audit F-09: anyone can email us, so every Telegram message and caption made from an email starts with
+// INBOUND_LABEL. An email's text can't pass itself off as an operator alert.
+const LABEL = { label: INBOUND_LABEL }
 import PostalMime, { type Address, type Email } from 'postal-mime'
 import { consume } from './rate-limit'
-import { sendTelegram, sendTelegramDocument, telegramEnabled } from './telegram'
+import { INBOUND_LABEL, sendTelegram, sendTelegramDocument, splitText, telegramEnabled, TEXT_LIMIT } from './telegram'
 
 type InboundEnv = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID' | 'SUPPORT_FORWARD_TO'>
 
@@ -17,6 +20,12 @@ export const INBOUND_PER_HOUR = 60
 export const MAX_ATTACHMENTS = 10
 /** Text messages per email in Telegram (4,096 characters each); the rest is in the inbox copy. */
 const MAX_PARTS = 4
+/**
+ * Telegram takes about 20 messages a minute in one group. Email may use 12 of them (each text piece, file and note
+ * counts one); the rest is left for operator alerts, so an email flood can't get the bot rate-limited and the alerts
+ * lost (security audit NV-03). Past it, that email is only in the inbox copy.
+ */
+export const INBOUND_MESSAGES_PER_MINUTE = 12
 
 const addr = (a: Address | undefined): string => {
   if (!a) return ''
@@ -29,8 +38,7 @@ const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)}
 
 /** A plain-text version of an HTML body, for emails that have no text part. Rough on purpose: it's for reading. */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '')
+  return dropBlocks(html)
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, '')
@@ -44,11 +52,35 @@ export function htmlToText(html: string): string {
     .trim()
 }
 
+/**
+ * Removes <script>, <style> and <head> blocks in one pass. A regex with a lazy [\s\S]*? rescans to the end for every
+ * unclosed opener, which is quadratic on a hostile email (security audit hardening #26). An unclosed block drops the rest.
+ */
+function dropBlocks(html: string): string {
+  const lower = html.toLowerCase()
+  const open = /<(script|style|head)\b/g
+  let out = ''
+  let at = 0
+  for (;;) {
+    open.lastIndex = at
+    const m = open.exec(lower)
+    if (!m) return out + html.slice(at)
+    out += html.slice(at, m.index)
+    const close = lower.indexOf(`</${m[1]}`, open.lastIndex)
+    if (close < 0) return out
+    const end = lower.indexOf('>', close)
+    if (end < 0) return out
+    at = end + 1
+  }
+}
+
 /** The Telegram message for one email. */
 export function inboundText(email: Email, envelope: { from: string; to: string }): string {
   const lines = [
     `📩 Email to ${envelope.to}`,
     `From: ${addr(email.from) || envelope.from}`,
+    // The header From is whatever the sender typed; the envelope sender is what the mail system saw (hardening #24).
+    email.from && 'address' in email.from && email.from.address?.toLowerCase() !== envelope.from.toLowerCase() ? `Envelope from: ${envelope.from}` : '',
     email.replyTo?.length ? `Reply-To: ${addrs(email.replyTo)}` : '',
     `To: ${addrs(email.to) || envelope.to}`,
     email.cc?.length ? `Cc: ${addrs(email.cc)}` : '',
@@ -62,6 +94,15 @@ export function inboundText(email: Email, envelope: { from: string; to: string }
 }
 
 const byteLength = (c: ArrayBuffer | Uint8Array | string) => (typeof c === 'string' ? c.length : c.byteLength)
+
+/** Takes `messages` from this minute's Telegram budget for email. D1 trouble: deliver anyway. */
+async function withinMinuteBudget(env: InboundEnv, messages: number, now: number): Promise<boolean> {
+  try {
+    return (await consume(env.DB, env.BETTER_AUTH_SECRET, 'inbound-telegram-minute', { window: 60, max: INBOUND_MESSAGES_PER_MINUTE }, now, messages)).allowed
+  } catch {
+    return true
+  }
+}
 
 export async function handleInboundEmail(message: ForwardableEmailMessage, env: InboundEnv, now = Date.now()): Promise<void> {
   const raw = await new Response(message.raw).arrayBuffer()
@@ -87,23 +128,41 @@ export async function handleInboundEmail(message: ForwardableEmailMessage, env: 
       throttled = false // D1 trouble: deliver anyway
     }
     if (!throttled) {
+      let email: Email | null = null
       try {
-        const email = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' })
-        telegram = await sendTelegram(env, inboundText(email, { from: message.from, to: message.to }), { maxParts: MAX_PARTS })
-        const attachments = email.attachments.filter((a) => a.disposition !== 'inline' || !a.contentId)
-        files = attachments.length
-        const subject = email.subject?.trim() || '(no subject)'
-        for (const a of attachments.slice(0, MAX_ATTACHMENTS)) {
-          const blob = new Blob([a.content as ArrayBuffer], { type: a.mimeType || 'application/octet-stream' })
-          if (await sendTelegramDocument(env, blob, a.filename || 'attachment', `📎 ${message.from} · ${subject}`)) uploaded++
-        }
-        if (attachments.length > MAX_ATTACHMENTS) {
-          await sendTelegram(env, `📎 ${attachments.length - MAX_ATTACHMENTS} more attachments are only in the inbox copy.`, { maxParts: 1 })
-        }
+        email = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' })
       } catch (err) {
         console.error('inbound_parse_failed', (err as Error).name)
+      }
+      if (!email) {
         // Unparseable (or a parser bug): still say that something arrived, so it isn't missed.
-        telegram = await sendTelegram(env, `📩 Email to ${message.to} from ${message.from} (${kb(raw.byteLength)}) couldn't be read here. ${forwarded ? 'See the inbox copy.' : ''}`, { maxParts: 1 })
+        if (await withinMinuteBudget(env, 1, now)) {
+          telegram = await sendTelegram(env, `📩 Email to ${message.to} from ${message.from} (${kb(raw.byteLength)}) couldn't be read here. ${forwarded ? 'See the inbox copy.' : ''}`, { maxParts: 1, ...LABEL })
+        } else throttled = true
+      } else {
+        const text = inboundText(email, { from: message.from, to: message.to })
+        const attachments = email.attachments.filter((a) => a.disposition !== 'inline' || !a.contentId)
+        files = attachments.length
+        const messages =
+          Math.min(MAX_PARTS, splitText(text, TEXT_LIMIT - INBOUND_LABEL.length - 12).length) +
+          Math.min(MAX_ATTACHMENTS, attachments.length) +
+          (attachments.length > MAX_ATTACHMENTS ? 1 : 0)
+        if (!(await withinMinuteBudget(env, messages, now))) throttled = true
+        else {
+          try {
+            telegram = await sendTelegram(env, text, { maxParts: MAX_PARTS, ...LABEL })
+            const subject = email.subject?.trim() || '(no subject)'
+            for (const a of attachments.slice(0, MAX_ATTACHMENTS)) {
+              const blob = new Blob([a.content as ArrayBuffer], { type: a.mimeType || 'application/octet-stream' })
+              if (await sendTelegramDocument(env, blob, a.filename || 'attachment', `📎 ${message.from} · ${subject}`, LABEL)) uploaded++
+            }
+            if (attachments.length > MAX_ATTACHMENTS) {
+              await sendTelegram(env, `📎 ${attachments.length - MAX_ATTACHMENTS} more attachments are only in the inbox copy.`, { maxParts: 1, ...LABEL })
+            }
+          } catch (err) {
+            console.error('inbound_telegram_failed', (err as Error).name)
+          }
+        }
       }
     }
   }

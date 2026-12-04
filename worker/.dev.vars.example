@@ -41,3 +41,5 @@ TELEGRAM_CHAT_ID=
 SUPPORT_FORWARD_TO=
 # The cf-webhook-auth secret for Cloudflare Notifications → POST /api/hooks/cloudflare (openssl rand -hex 32)
 NOTIFY_WEBHOOK_SECRET=
+# The x-health-key for GET /api/health/deep (openssl rand -hex 32). Unset → that route is a 404; /api/health stays shallow.
+HEALTH_CHECK_KEY=

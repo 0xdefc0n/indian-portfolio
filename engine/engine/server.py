@@ -35,6 +35,9 @@ GET  /health  {version, isin_db} (no auth, no data)
 
 One job at a time per process: a second concurrent /parse or /build gets 503 `busy` straight away. EnginePool
 should never send one; this is the safety net (§3.5).
+
+/parse and /stocks/parse read each file in a child process with a memory cap and a time limit (isolate.py), so one
+crafted file fails alone (parse_error) instead of taking the container down.
 """
 
 from __future__ import annotations
@@ -48,12 +51,14 @@ import importlib.metadata
 import json
 import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 from datetime import date
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import VERSION, amc, navstore, stocks
+from . import VERSION, amc, isolate, navstore, stocks
 from .parse import parse_broker, parse_pdf, parse_trades, peak_rss_mb
 from .portfolio import build_portfolio, market_requirements
 
@@ -61,11 +66,26 @@ MAX_PDF_BYTES = 10 * 1024 * 1024
 MAX_BUILD_BYTES = 64 * 1024 * 1024
 MAX_DISCLOSURE_BYTES = 48 * 1024 * 1024
 MAX_WANT_BYTES = 1024 * 1024
+STOCKS_PARSE_WALL_S = 90  # inside the Worker's 100 s /stocks/parse timeout
 
 logging.basicConfig(level=os.getenv("ENGINE_LOG_LEVEL", "WARNING"), format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("engine.server")
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+def _warm() -> None:
+    try:
+        isolate.warm()
+    except Exception as e:  # the first parse starts it instead
+        log.warning("parse child warm-up failed: %s", type(e).__name__)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    threading.Thread(target=_warm, daemon=True).start()  # the fork server's imports, off the start-up path
+    yield
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 _job = asyncio.Semaphore(1)
 
 
@@ -202,7 +222,8 @@ async def stocks_parse(request: Request):
         content = body[n:]
         del body
         try:
-            result = await asyncio.to_thread(amc.parse_file, slug, content, filename, want)
+            result = await asyncio.to_thread(isolate.run, amc.parse_file, slug, content, filename, want,
+                                             wall_s=STOCKS_PARSE_WALL_S)
         except amc.UnreadableFile as e:
             return _error(422, "unreadable", str(e)[:40])
         except Exception as e:  # public data, but keep logs to the class like everywhere else

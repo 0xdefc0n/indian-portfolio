@@ -180,6 +180,10 @@ export async function listMembers(t: Tenant): Promise<MemberView[]> {
 /** Rename (the display name the dashboard shows). False if the member isn't this household's. */
 export async function renameMember(t: Tenant, memberId: string, name: string, audit: D1PreparedStatement): Promise<boolean> {
   const vault = await t.vault()
+  // The same name again changes nothing: no write, no rebuild (a fresh seal would change the build's inputs: audit F-05).
+  const row = await t.env.DB.prepare('SELECT display_name_enc FROM member WHERE id = ?1 AND household_id = ?2').bind(memberId, t.householdId).first<{ display_name_enc: number[] | null }>()
+  if (!row) return false
+  if (row.display_name_enc && (await vault.openText(fieldKey.name(memberId), row.display_name_enc)) === name) return true
   const sealed = await vault.sealText(fieldKey.name(memberId), name)
   const [res] = await t.env.DB.batch([
     t.env.DB.prepare('UPDATE member SET display_name_enc = ?1 WHERE id = ?2 AND household_id = ?3').bind(sealed, memberId, t.householdId),

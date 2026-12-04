@@ -4,14 +4,40 @@
 //
 // Consent gating (plan §12, M14): every signed-in route needs the current notice accepted (403 consent_required)
 // unless it passes `consent: false`: /me, /consent, and the two rights that need no consent (export, delete account).
+import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { createAuth } from '../auth'
 import { consentFromDb, NOTICE_VERSION } from '../lib/consent'
 import { userRateLimit } from './rate-limit'
 import type { AppBindings } from '../types'
 
-export const requireSession = (opts: { fresh?: boolean; consent?: boolean } = {}) =>
+/**
+ * Security audit F-14: signed-in routes answer only the app's own pages. A request another site started (a link, a
+ * form, a script) is refused before the session is read, so SameSite=Lax cookies are no longer the only CSRF control.
+ * Browsers send Sec-Fetch-Site on every request (same-origin from the app; none when the user types the URL); Origin,
+ * when present, must be the app's own. Scripts without either header (the staging smoke tests) are unaffected.
+ */
+export function crossSiteRequest(c: Context<AppBindings>): boolean {
+  const site = c.req.header('sec-fetch-site')
+  if (site && site !== 'same-origin' && site !== 'none') return true
+  const origin = c.req.header('origin')
+  if (!origin) return false
+  // The Vite dev server proxies /api to wrangler dev: trusted only when the app itself is local (as in auth.ts).
+  const allowed = c.env.APP_URL.startsWith('https://') ? [c.env.APP_URL] : [c.env.APP_URL, 'http://localhost:5173']
+  return !allowed.includes(origin)
+}
+
+/** The header the SPA sends on every API call. A cross-site navigation can't add a header (security audit F-14). */
+export const FETCH_HEADER = 'x-pf-fetch'
+export const fromAppFetch = (c: Context<AppBindings>) => c.req.header(FETCH_HEADER) === '1'
+
+/**
+ * `navigable: false` for GET routes with side effects (export, QR-code lookup): they also need the SPA's fetch header,
+ * so even a browser that sends no Sec-Fetch-Site can't be made to call them by a link from another site.
+ */
+export const requireSession = (opts: { fresh?: boolean; consent?: boolean; navigable?: boolean } = {}) =>
   createMiddleware<AppBindings>(async (c, next) => {
+    if (crossSiteRequest(c) || (opts.navigable === false && !fromAppFetch(c))) return c.json({ ok: false, code: 'cross_site' }, 403)
     const { headers, response } = await createAuth(c.env).api.getSession({
       headers: c.req.raw.headers,
       query: opts.fresh ? { disableCookieCache: true } : undefined, // sensitive routes always check D1

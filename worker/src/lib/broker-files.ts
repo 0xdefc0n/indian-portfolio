@@ -26,7 +26,7 @@ import { contentHash, trackSchemes } from './statements'
 import type { Tenant } from './tenant'
 import { BROKERS as TRADEBOOK_BROKERS, looksLikeTradebook, storeTradebook, stockCostKey, tradebookFacts, type TradebookView } from './tradebooks'
 import { sendPrices } from '../market/jobs'
-import { equityIsins, trackEquities } from '../market/prices'
+import { capPriceAsks, equityIsins, trackEquities } from '../market/prices'
 
 /** Brokers whose holdings statements the engine reads (engine/engine/parsers/broker_holdings.py). */
 export const HOLDINGS_BROKERS: Record<string, string> = { groww: 'Groww', zerodha: 'Zerodha', dhan: 'Dhan' }
@@ -128,14 +128,18 @@ export async function uploadBrokerFile(
     return new ApiError(422, code)
   }
 
-  const slot = await engineApi.acquire(env, { cls: 'fast', wait: false })
+  const slot = await engineApi.acquire(env, { cls: 'fast', wait: false, owner: t.householdId })
   if (!slot.ok) {
     console.log('broker_file_busy', { ms: Date.now() - started })
     throw new ApiError(503, 'engine_busy', { retry_after: slot.code === 'busy' ? Math.max(5, Math.min(60, slot.eta_s)) : slot.retry_after })
   }
   const parsed = await engineApi.parse(env, slot, { bytes, password: JSON.stringify(candidates), kind: 'BROKER' })
   if (!parsed.ok) {
-    if (parsed.code === 'parse_timeout') throw new ApiError(504, 'parse_timeout')
+    if (parsed.code === 'engine_busy') throw new ApiError(503, 'engine_busy', { retry_after: 10 }) // not the file's fault
+    if (parsed.code === 'parse_timeout') {
+      await takeQuota(env, [failQuota(t.userId)]).catch(() => undefined) // counts as a failed parse (audit NV-04)
+      throw new ApiError(504, 'parse_timeout')
+    }
     if (parsed.code === 'wrong_password') {
       // not the user's mistake yet: they may not have typed one (the first file of a household)
       console.log('broker_file_locked', { typed: !!typed, ms: Date.now() - started })
@@ -246,9 +250,10 @@ export async function uploadBrokerFile(
   if (prev) await deleteBlobs(env, t.householdId, [prev.blob_key]).catch((e) => console.error('blob_delete_failed', (e as Error).name, 1))
   // Shares (exchange prices, M20) and ETFs (their AMFI code, M9) are tracked like a statement's.
   await trackEquities(env, equityIsins(holdings), now)
+    .then((ask) => capPriceAsks(env, t.householdId, ask, now))
     .then((ask) => sendPrices(env, ask))
     .catch((e) => console.error('tracked_equity_failed', (e as Error).name))
-  await trackSchemes(env, holdings, now).catch((e) => console.error('tracked_scheme_failed', (e as Error).name))
+  await trackSchemes(env, holdings, now, new Map(), { knownOnly: true }).catch((e) => console.error('tracked_scheme_failed', (e as Error).name))
   await requestRebuild(env, t.householdId)
   console.log('broker_file_ok', { kind: 'HOLDINGS', broker, holdings: holdings.length, replaced: !!prev, slot: slot.name, ms: Date.now() - started })
   return {

@@ -388,8 +388,9 @@ def member_stocks(holdings: list[dict], trades: list[dict], costs: dict[str, dic
             px = close.get(isin)
             if px:
                 on = _d(px[0])
-                lt = [l for l in known if _long_term(l.bought, on, book.equity)]
-                st = [l for l in known if l not in lt]
+                lt, st = [], []  # one pass: `l not in lt` was quadratic in the lot count (one lot per buy)
+                for l in known:
+                    (lt if _long_term(l.bought, on, book.equity) else st).append(l)
                 val = lambda ls: sum(l.units for l in ls) * px[1]
                 cst = lambda ls: sum(l.cost for l in ls)
                 info["tax"] = {"equity": book.equity, "since": info["since"],

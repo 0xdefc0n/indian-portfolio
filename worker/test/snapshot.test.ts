@@ -79,27 +79,61 @@ describe('pf-rebuild consumer', () => {
     expect(builds).toHaveLength(1)
   })
 
-  it('race: an older build finishing after a newer one does not replace the pointer', async () => {
+  it('one build per household: a change during a build takes no slot, then the newer inputs build next (audit F-05)', async () => {
     const h = await newHousehold('race')
     const m = await addMember(h, FAKE_PAN, null)
     await storedStatement(h, m)
     let open!: () => void
     const gate = new Promise<void>((r) => (open = r))
     const builds = fakeBuild({ gate: (_req, n) => (n === 1 ? gate : Promise.resolve()) })
+    const pool = env.ENGINE_POOL.getByName('pool')
 
     const older = runRebuild(env, { household_id: h.householdId }) // build 1: one statement, held open
     await vi.waitFor(() => expect(builds).toHaveLength(1))
     await storedStatement(h, m, { asOf: '2026-11-15' }) // a second statement arrives meanwhile
-    expect((await runRebuild(env, { household_id: h.householdId })).outcome).toBe('built') // build 2 wins
-    const newer = await snapshotRow(h.householdId)
+    takeRebuilds(h.householdId)
+    const busy = (await pool.status()).batch.busy
+    // Distinct changes during the build: none takes a slot or starts a second build.
+    for (let i = 0; i < 3; i++) expect((await runRebuild(env, { household_id: h.householdId })).outcome).toBe('taken')
+    expect((await pool.status()).batch.busy).toBe(busy)
+    expect(builds).toHaveLength(1)
     open()
-    expect((await older).outcome).toBe('superseded')
+    expect((await older).outcome).toBe('built')
 
+    // The running build's recheck sends exactly one follow-up message, which builds the newer inputs.
+    const next = takeRebuilds(h.householdId)
+    expect(next).toHaveLength(1)
+    expect((await deliverRebuilds(next)).map((o) => o.outcome)).toEqual(['built'])
+    expect(builds).toHaveLength(2)
     const after = await snapshotRow(h.householdId)
-    expect(after!.blob_key).toBe(newer!.blob_key)
-    expect(await snapshotKeys(h)).toEqual([newer!.blob_key]) // the older build's blob was deleted
+    expect(await snapshotKeys(h)).toEqual([after!.blob_key]) // one blob: the first build's was replaced
     const snap = await gunzipJson<Snap>(await fetchGzip(h))
     expect(snap.members[0]!.statements).toBe(2)
+  })
+
+  it('a forced follow-up during another build waits for it instead of building alongside (audit F-05)', async () => {
+    const { h } = await builtHousehold('force-wait')
+    await env.DB.prepare(`UPDATE snapshot SET status = 'building', building_hash = 'x', building_until = ?1 WHERE household_id = ?2`).bind(Date.now() + 60_000, h.householdId).run()
+    const builds = fakeBuild()
+    const out = await runRebuild(env, { household_id: h.householdId, force: true, followups: 2, scheduled_at: Date.now() + 1 })
+    expect(out.outcome).toBe('waiting')
+    expect(out.requeue!.msg).toMatchObject({ force: true, followups: 2 })
+    expect(out.requeue!.delay).toBeGreaterThanOrEqual(60)
+    expect(builds).toHaveLength(0)
+  })
+
+  it('forced follow-up chains are one per household: a chain whose inputs another build covered ends (audit F-10)', async () => {
+    const { h } = await builtHousehold('chains')
+    const builds = fakeBuild()
+    const scheduled = Date.now() - 60_000 // scheduled before the household's last build
+    const covered = await runRebuild(env, { household_id: h.householdId, force: true, followups: 1, scheduled_at: scheduled })
+    expect(covered.outcome).toBe('current')
+    expect(covered.requeue).toBeUndefined()
+    expect(builds).toHaveLength(0)
+    // A follow-up scheduled after the last build still builds (that's its job: a backfill finished meanwhile).
+    const own = await runRebuild(env, { household_id: h.householdId, force: true, followups: 1, scheduled_at: Date.now() + 1 })
+    expect(own.outcome).toBe('built')
+    expect(builds).toHaveLength(1)
   })
 
   it('new snapshot under a new key, the previous blob deleted, no daily/tmp leftovers', async () => {
@@ -183,6 +217,17 @@ describe('pf-rebuild consumer', () => {
     expect(builds.at(-1)!.statements[0]!.name).toBeNull() // the engine title-cases the holder name itself
     expect((await call(`/api/members/${member}`, { method: 'DELETE', jar: h.jar })).status).toBe(200)
     expect(await deliverRebuilds(takeRebuilds(h.householdId))).toEqual([{ outcome: 'emptied' }])
+  })
+
+  it('renaming to the same name changes nothing: no write, no rebuild (audit F-05)', async () => {
+    const { h, member } = await builtHousehold('rename-noop')
+    expect((await call(`/api/members/${member}`, { method: 'PATCH', body: { name: 'Synthetic Nick' }, jar: h.jar })).status).toBe(200)
+    expect(takeRebuilds(h.householdId)).toHaveLength(1)
+    const sealed = await env.DB.prepare('SELECT display_name_enc FROM member WHERE id = ?1').bind(member).first<{ display_name_enc: ArrayBuffer }>()
+    for (let i = 0; i < 3; i++) expect((await call(`/api/members/${member}`, { method: 'PATCH', body: { name: 'Synthetic Nick' }, jar: h.jar })).status).toBe(200)
+    expect(takeRebuilds(h.householdId)).toHaveLength(0)
+    const again = await env.DB.prepare('SELECT display_name_enc FROM member WHERE id = ?1').bind(member).first<{ display_name_enc: ArrayBuffer }>()
+    expect(new Uint8Array(again!.display_name_enc)).toEqual(new Uint8Array(sealed!.display_name_enc))
   })
 
   it('a queued upload asks for a rebuild when it is stored', async () => {

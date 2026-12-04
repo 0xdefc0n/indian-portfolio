@@ -81,9 +81,12 @@ export function dispositionFor(code: string, attempts: number): Disposition {
 // never has: there, such an address goes to Email Service and is rejected as undeliverable.
 
 export const SINK_DOMAIN = 'sink.pocketfolio.test'
-type SinkEnv = { BUCKET: R2Bucket; EMAIL_SINK_KEY?: string }
+type SinkEnv = { BUCKET: R2Bucket; EMAIL_SINK_KEY?: string; APP_URL?: string }
 
-export const sinkEnabled = (env: SinkEnv) => (env.EMAIL_SINK_KEY ?? '').length >= 32
+/** Production's address. The test sink and every bypass it unlocks stay off there even if the secret were set by mistake. */
+export const PRODUCTION_APP_URL = 'https://pocketfolio.in'
+/** Security audit hardening #17: a code check backs up "production has no EMAIL_SINK_KEY". */
+export const sinkEnabled = (env: SinkEnv) => (env.EMAIL_SINK_KEY ?? '').length >= 32 && env.APP_URL !== PRODUCTION_APP_URL
 export const isSinkAddress = (to: string) => to.toLowerCase().endsWith(`@${SINK_DOMAIN}`)
 export const sinkKeyValid = (env: SinkEnv, given: string | undefined) =>
   sinkEnabled(env) && !!given && safeEqual(given, env.EMAIL_SINK_KEY!)
@@ -208,12 +211,21 @@ type ConsumerEnv = SinkEnv &
   Pick<Env, 'ENGINE_POOL' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'> & { EMAIL: SendEmail; EMAIL_FROM: string; APP_URL: string }
 export const LOGIN_EXPIRY_MINUTES = 10
 
+/** The verification row holding the HMAC of a sign-in code's browser nonce (routes/auth.ts, security audit F-08). */
+export const otpNonceIdentifier = async (secret: string, email: string) => `pf-otp-nonce:${await hmacHex(secret, `otp-nonce-id:${email}`)}`
+
 export async function handleEmailBatch(batch: MessageBatch<EmailJob>, env: ConsumerEnv, sender?: EmailSender) {
   const real = sender ?? new CloudflareEmailSender(env.EMAIL, { name: 'PocketFolio', email: env.EMAIL_FROM })
   let sent = 0
   for (const msg of batch.messages) {
     const job = msg.body
-    const email = render(job, env)
+    // A malformed job is dropped on its own; it doesn't fail (and retry) the whole batch (audit hardening #33).
+    let email: ReturnType<typeof render> = null
+    try {
+      email = render(job, env)
+    } catch {
+      email = null
+    }
     if (!email) {
       console.error('email_bad_message')
       msg.ack()

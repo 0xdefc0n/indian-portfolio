@@ -161,6 +161,21 @@ describe('export (plan §9.2, Rule 14 access)', () => {
   })
 })
 
+describe('export: cross-site requests (security audit F-14)', () => {
+  it('a navigation-shaped GET from another site leaves the export quota unchanged', async () => {
+    const h = await newHousehold('xe')
+    const quota = () => env.DB.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM quota WHERE subject = ?1").bind(`user:${h.userId}`).first<{ n: number }>()
+    const before = (await quota())!.n
+    const shapes: Record<string, string>[] = [{ 'sec-fetch-site': 'cross-site', 'x-pf-fetch': '', origin: '' }, { 'x-pf-fetch': '', origin: '' }]
+    for (const headers of shapes) {
+      const res = await call('/api/account/export', { jar: h.jar, headers })
+      expect(res.status).toBe(403)
+    }
+    expect((await quota())!.n).toBe(before)
+    expect((await call('/api/account/export', { jar: h.jar })).status).toBe(200)
+  })
+})
+
 describe('delete account (plan §8, §9.2, Rule 14 erasure)', () => {
   it('needs the typed confirmation and a session under 10 minutes old', async () => {
     const h = await newHousehold('d')
