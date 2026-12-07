@@ -18,6 +18,8 @@ export const LIMITS = {
   tradebooksPerMember: 24,
   brokerHoldingsPerMember: 12, // plan §21.13 (M34): one per broker account; a newer file from the account replaces it
   stockCostsPerHousehold: 500, // manual average buy prices (M21)
+  kfintechCaptchasPerHour: 30, // CAPTCHA images fetched from KFintech for the request form (one per try)
+  kfintechRequestsPerDay: 10, // forms submitted to KFintech, sent or not: a family asks for a few statements at a time
 } as const
 
 /** Product counters: caps what one account can add to the shared daily totals. */
@@ -46,4 +48,18 @@ export const assetWriteQuota = (householdId: string): QuotaSpec => ({
   metric: 'asset_write',
   period: 'day',
   limit: LIMITS.assetWritesPerDay,
+})
+
+/** KFintech statement requests, per household: CAPTCHA fetches per hour and form submissions per day. */
+export const kfintechCaptchaQuota = (householdId: string): QuotaSpec => ({
+  subject: `household:${householdId}`,
+  metric: 'kfin_captcha',
+  period: 'hour',
+  limit: LIMITS.kfintechCaptchasPerHour,
+})
+export const kfintechRequestQuota = (householdId: string): QuotaSpec => ({
+  subject: `household:${householdId}`,
+  metric: 'kfin_request',
+  period: 'day',
+  limit: LIMITS.kfintechRequestsPerDay,
 })

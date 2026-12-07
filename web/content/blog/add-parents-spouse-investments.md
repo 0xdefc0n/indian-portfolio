@@ -48,7 +48,7 @@ If they trade through Zerodha, Groww or Dhan, a holdings file is often the easie
 1. Tap "Add asset" in PocketFolio.
 2. Pick "Mutual funds" for a CAMS, KFintech or CDSL PDF. Pick "Stocks & ETFs" for a CDSL PDF or a broker file.
 3. Under "Statement PDF", choose the file.
-4. If you know the password, tap "Has a password? Add it" and type it in.
+4. If you know the password, type it in the "PDF password" box.
 5. Tap "Add statement".
 
 The guide to [tracking your family in one place](/blog/track-family-mutual-funds-one-place) has screenshots of each step.

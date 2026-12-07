@@ -269,8 +269,23 @@ export type Job = {
 export type JobDetail = Job & Partial<AddedStatement>
 
 export type StatementRequestResult =
-  | { mode: "sent"; password: string; msg: string }
-  | { mode: "manual"; password: string; form_url: string }
+  | { mode: "sent"; password: string }
+  | { mode: "manual"; password: string; form_url: string; cams_form_url: string }
+
+/** KFintech's CAPTCHA for the request form: the image to show, and the sealed session to send back with the answer. */
+export type KfintechCaptcha = { token: string; image: string }
+
+export type StatementRequest = {
+  /** The email on the fund folios: KFintech sends the statement only there. No PAN, no password (we make one). */
+  email: string
+  from_date: string
+  to_date: string
+  /** Sending it for the user: the CAPTCHA session and what they typed. */
+  token?: string
+  captcha?: string
+  /** Just the steps and a password, for KFintech's own page. */
+  manual?: boolean
+}
 
 /** Safe, user-facing copy for the Worker's error codes ({ ok: false, code }). */
 /** The safe message for a failed job's code (plan §13 item 5). */
@@ -312,6 +327,15 @@ const MESSAGES: Record<string, string> = {
   password_unavailable: "The password for this statement expired before we could read it. Add it again.",
   expired: "We couldn't read this statement in time. Add it again.",
   engine_unavailable: "We can't read statements right now. Try again in a minute.",
+  // KFintech statement requests (D9 revised)
+  invalid_dates: "Pick a start date before the end date, and no later than today.",
+  captcha_required: "Type the characters in the picture.",
+  captcha_wrong: "Those characters didn't match. Try the new picture.",
+  captcha_expired: "That picture has expired. Try the new one.",
+  no_investments: "KFintech found no funds for this email. Use the email on your fund folios.",
+  kfintech_refused: "KFintech didn't accept the request. Try again, or use KFintech's page.",
+  kfintech_unavailable: "We couldn't reach KFintech. Try again in a minute, or use KFintech's page.",
+  kfintech_limit: "That's a lot of requests for today. Try again tomorrow, or use KFintech's page.",
   // SIP changes (M12)
   bad_due_date: "Only the next instalment can be skipped. Reload to see the latest dates.",
   sip_cancelled: "This SIP is cancelled in PocketFolio.",
@@ -532,6 +556,8 @@ export type Usage = {
 export type AppConfig = {
   features: { cdsl_fetch: boolean; kfintech_auto: boolean; stocks: boolean }
   kfintech_form_url: string
+  /** Where to forward a CAS email so it's added automatically; null where it isn't set up (§20.1). */
+  statements_inbox: string | null
   turnstile_site_key: string
 }
 
@@ -649,8 +675,12 @@ export const api = {
     track(name) // product analytics too (lib/analytics.ts), which also sees signed-out installs
     fetch("/api/metrics", appFetchInit({ ...json({ metric: name }), keepalive: true })).catch(() => undefined)
   },
-  requestStatement: (body: { pan: string; email: string; from_date: string; to_date: string; password: string }) =>
-    call<StatementRequestResult>("/api/kfintech/request", json(body)),
+  kfintechCaptcha: () => call<KfintechCaptcha>("/api/kfintech/captcha", { method: "POST" }),
+  /** The household's own address for forwarding statement emails (§20.1); 404 where the inbox isn't set up. */
+  inbox: () => call<{ address: string }>("/api/inbox"),
+  /** A new forwarding address; the old one stops working. */
+  newInbox: () => call<{ address: string }>("/api/inbox/new", { method: "POST" }),
+  requestStatement: (body: StatementRequest) => call<StatementRequestResult>("/api/kfintech/request", json(body)),
   /**
    * The file and an optional password only: no PAN and no member (D19). XHR, not fetch, so the dialog can tell
    * "uploading" from "reading statement" (`onUploaded` fires once the body is sent).

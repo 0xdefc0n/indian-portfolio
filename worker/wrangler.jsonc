@@ -69,7 +69,13 @@
     "EMAIL_FROM": "login@pocketfolio.in",
     "BHARATSTOCK_DAILY_LIMIT": "50",
     // AMC disclosure scrapers (M18): "all", a comma list of slugs, or "" (off).
-    "AMC_SCRAPERS": "all"
+    "AMC_SCRAPERS": "all",
+    // KFintech statement request relay (D9 revised, src/lib/kfintech.ts): "on" fills in KFintech's form for the user
+    // (they type its CAPTCHA); anything else shows the guided manual steps.
+    "KFINTECH_RELAY": "on",
+    // The statements inbox (§20.1, src/lib/statement-inbox.ts): forwarded CAS emails are added for the sender. Needs an
+    // Email Routing rule sending this address to this Worker. "" turns it off (the address is then refused).
+    "STATEMENTS_INBOX": "statements@pocketfolio.in"
   },
   // Names only; values come from .dev.vars locally and `wrangler secret put` in the cloud (§15.2).
   // Each milestone adds the secrets it starts using (PAN_PEPPER: M6). EMAIL_SINK_KEY turns on the test email sink (src/lib/email.ts):
@@ -142,7 +148,9 @@
         "EMAIL_FROM": "login@pocketfolio.in",
         // One BharatStock key serves both Workers (60 calls a day in all, per BharatStock's docs): production 50, staging 10 (M17).
         "BHARATSTOCK_DAILY_LIMIT": "10",
-        "AMC_SCRAPERS": "all"
+        "AMC_SCRAPERS": "all",
+        "KFINTECH_RELAY": "on",
+        "STATEMENTS_INBOX": "statements-staging@pocketfolio.in"
       },
       "secrets": { "required": ["ENGINE_SHARED_SECRET", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "TURNSTILE_SECRET", "DATA_KEK_V1", "PAN_PEPPER", "EMAIL_SINK_KEY"] },
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@pocketfolio.in"] }],
@@ -202,7 +210,11 @@
         // On: the owner accepted the AMCs' terms-of-use risk (several say non-commercial use only), 2026-11-27 (M18).
         "AMC_SCRAPERS": "all",
         // Product analytics (owner, 2026-12-04): the PostHog Cloud region the /relay/* proxy forwards to. Production only.
-        "POSTHOG_REGION": "us"
+        "POSTHOG_REGION": "us",
+        // Off until the owner OKs it after the staging check (D9 revised).
+        "KFINTECH_RELAY": "off",
+        // Off until the owner adds the Email Routing rule and OKs it after the staging check (§20.1).
+        "STATEMENTS_INBOX": ""
       },
       "secrets": { "required": ["ENGINE_SHARED_SECRET", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "TURNSTILE_SECRET", "DATA_KEK_V1", "PAN_PEPPER"] },
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@pocketfolio.in"] }],

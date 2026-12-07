@@ -245,7 +245,7 @@ describe('/api/config', () => {
     const res = await call('/api/config')
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({
-      features: { cdsl_fetch: false, kfintech_auto: false, stocks: true },
+      features: { cdsl_fetch: false, kfintech_auto: true, stocks: true }, // KFINTECH_RELAY is "on" locally (off: test/kfintech.test.ts)
       turnstile_site_key: env.TURNSTILE_SITE_KEY,
     })
   })

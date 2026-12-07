@@ -69,7 +69,7 @@ For a joint account, use the first holder's PAN. If Vikram is the first holder a
 3. Under "Statement PDF", choose the file.
 4. Click "Add statement".
 
-PocketFolio first tries the PANs of the family members it already knows as the password. For someone new, click "Has a password? Add it" before step 4 and type their PAN in capitals. The password is used once to open the file and is never saved.
+PocketFolio first tries the PANs of the family members it already knows as the password. For someone new, type their PAN in capitals in the "PDF password" box before step 4. The password is used once to open the file and is never saved.
 
 PocketFolio reads the PAN printed on the statement and files everything under that person. If the person is new, it adds them. The same upload brings in their shares, ETFs and mutual funds.
 

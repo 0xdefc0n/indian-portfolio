@@ -17,7 +17,11 @@ export type LoginEmailJob = { kind: 'login'; to: string; link: string; otp: stri
 export type DeletedEmailJob = { kind: 'account_deleted'; to: string; reason: 'user' | 'inactive'; created_at: number }
 /** The DPDP inactivity notice (§12, Rule 8(2)): sign in before `erase_on` (an IST date) to keep the account. */
 export type InactivityEmailJob = { kind: 'inactivity_notice'; to: string; erase_on: string; created_at: number }
-export type EmailJob = LoginEmailJob | DeletedEmailJob | InactivityEmailJob
+/** What happened to each PDF of an email sent to the statements inbox (lib/statement-inbox.ts). */
+export type StatementInboxOutcome = 'added' | 'queued' | 'duplicate' | 'password' | 'unreadable' | 'limit' | 'error' | 'no_pdf'
+/** The reply to an email sent to the statements inbox: outcomes only, no names, amounts or file names. */
+export type StatementInboxEmailJob = { kind: 'statement_inbox'; to: string; outcomes: StatementInboxOutcome[]; created_at: number }
+export type EmailJob = LoginEmailJob | DeletedEmailJob | InactivityEmailJob | StatementInboxEmailJob
 
 export class EmailSendError extends Error {
   override name = 'EmailSendError'
@@ -205,6 +209,26 @@ export function inactivityEmail(job: InactivityEmailJob, appUrl: string): Outgoi
   return { to: job.to, subject, text, html: plainHtml(subject, paragraphs, { label: 'Sign in', href: link }) }
 }
 
+const INBOX_LINES: Record<StatementInboxOutcome, string> = {
+  added: 'Added a statement to your family portfolio.',
+  queued: "Got a statement. It'll show in your portfolio in a few minutes.",
+  duplicate: 'This statement was already in PocketFolio.',
+  password: "Couldn't open a statement with the passwords we have. Add it in PocketFolio and type its password.",
+  unreadable: "An attachment isn't a statement we can read. Forward the email from CAMS, KFintech or CDSL.",
+  limit: "You've added a lot of statements today. Forward it again tomorrow.",
+  error: "Couldn't read a statement just now. Forward it again in a while, or add it in PocketFolio.",
+  no_pdf: "There was no statement PDF in that email. Forward the email from CAMS, KFintech or CDSL with its attachment.",
+}
+
+/** The statements inbox reply (§20.1): one line per PDF, and a link to the app. */
+export function statementInboxEmail(job: StatementInboxEmailJob, appUrl: string): OutgoingEmail {
+  const ok = job.outcomes.every((o) => o === 'added' || o === 'queued' || o === 'duplicate')
+  const subject = ok ? 'Your statement is in PocketFolio' : "We couldn't add your statement"
+  const paragraphs = job.outcomes.slice(0, 10).map((o) => INBOX_LINES[o] ?? INBOX_LINES.error)
+  const text = [subject, '', ...paragraphs.flatMap((p) => [p, '']), `Open PocketFolio: ${appUrl}`].join('\n')
+  return { to: job.to, subject, text, html: plainHtml(subject, paragraphs, { label: 'Open PocketFolio', href: appUrl }) }
+}
+
 // ─── Consumer ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 type ConsumerEnv = SinkEnv &
@@ -265,5 +289,6 @@ function render(job: EmailJob | undefined, env: { APP_URL: string }): OutgoingEm
   if (job.kind === 'login') return loginEmail(job, LOGIN_EXPIRY_MINUTES)
   if (job.kind === 'account_deleted') return accountDeletedEmail(job)
   if (job.kind === 'inactivity_notice') return inactivityEmail(job, env.APP_URL)
+  if (job.kind === 'statement_inbox') return Array.isArray(job.outcomes) && job.outcomes.length ? statementInboxEmail(job, env.APP_URL) : null
   return null
 }

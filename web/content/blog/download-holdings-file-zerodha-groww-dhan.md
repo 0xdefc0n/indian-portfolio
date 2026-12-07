@@ -73,7 +73,7 @@ You add every family member's file from your own login. They don't need an accou
 2. Choose "Stocks & ETFs".
 3. Tap "Broker file" at the top (1 in the picture).
 4. Tap "Choose a CSV or Excel file" and pick the file you downloaded (2).
-5. If PocketFolio asks for a password, tap "Has a password? Add it" and type it.
+5. If PocketFolio asks for a password, type it in the "File password" box.
 6. Tap "Add file".
 
 The same form has a list called "Where to download a holdings statement" (3). It shows the steps for Zerodha, Groww and Dhan.

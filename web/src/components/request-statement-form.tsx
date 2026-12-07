@@ -1,34 +1,36 @@
-import { CheckIcon, CopyIcon, ExternalLinkIcon, Loader2Icon, MailCheckIcon } from "lucide-react"
-import { type FormEvent, useEffect, useState } from "react"
+import { CheckIcon, CopyIcon, ExternalLinkIcon, Loader2Icon, MailCheckIcon, RefreshCwIcon } from "lucide-react"
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 
-import { Badge } from "@/components/ui/badge"
+import { ForwardEmail } from "@/components/forward-email"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
 import { track } from "@/lib/analytics"
-import { api, type StatementRequestResult } from "@/lib/api"
+import { api, ApiFailure, type KfintechCaptcha, type StatementRequest, type StatementRequestResult } from "@/lib/api"
 import { day } from "@/lib/format"
+import { isoDay, type Period, periodDates, useStatementHelp } from "@/lib/statement-request"
 
-const PAN_PATTERN = "[A-Za-z]{5}[0-9]{4}[A-Za-z]"
-const today = () => new Date().toISOString().slice(0, 10)
+/** Codes after which a new CAPTCHA is needed (KFintech clears its answer after every try). */
+const NEW_CAPTCHA = new Set(["captcha_wrong", "captcha_expired", "no_investments", "kfintech_refused"])
+/** Codes where KFintech's own page is the way forward. */
+const OFFER_MANUAL = new Set(["kfintech_unavailable", "kfintech_refused", "kfintech_limit"])
+const LINK = "-my-2 inline-flex items-center gap-1 py-2 text-primary underline-offset-4 hover:underline"
 
-function Field({ id, label, hint, ...props }: React.ComponentProps<typeof Input> & { label: string; hint?: string }) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} {...props} />
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  )
-}
+const PERIODS: { id: Period; label: string }[] = [
+  { id: "all", label: "All time" },
+  { id: "this_fy", label: "This FY" },
+  { id: "last_fy", label: "Last FY" },
+  { id: "custom", label: "Custom" },
+]
 
-function PasswordBox({ password }: { password: string }) {
+function PasswordLine({ password }: { password: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2">
-      <div>
+      <div className="min-w-0">
         <div className="text-xs text-muted-foreground">PDF password</div>
-        <code className="text-base font-semibold tracking-wide">{password}</code>
+        <code className="text-sm font-semibold tracking-wide">{password}</code>
       </div>
       <Button
         type="button"
@@ -47,40 +49,104 @@ function PasswordBox({ password }: { password: string }) {
   )
 }
 
+/** KFintech's CAPTCHA picture, with a way to get another. The user reads it; we never solve it. */
+function Captcha({ captcha, loading, onRefresh }: { captcha: KfintechCaptcha | null; loading: boolean; onRefresh: () => void }) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="r-captcha">Type the characters</Label>
+      <div className="flex items-center gap-3">
+        <div className="flex h-[50px] w-[150px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
+          {captcha && !loading ? (
+            <img src={captcha.image} alt="KFintech security check" width={150} height={50} />
+          ) : (
+            <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
+          )}
+        </div>
+        <Button type="button" variant="ghost" size="sm" onClick={onRefresh} disabled={loading}>
+          <RefreshCwIcon />
+          New one
+        </Button>
+      </div>
+      <Input id="r-captcha" name="captcha" maxLength={6} autoComplete="off" autoCapitalize="off" spellCheck={false} className="h-11" />
+    </div>
+  )
+}
+
 type Sent = StatementRequestResult & { email: string; from: string; to: string }
+type Problem = { message: string; code: string | null }
 
-/** Ask KFintech to email a detailed statement covering every CAMS + KFintech folio. */
+/**
+ * Ask KFintech to email the statement (every CAMS and KFintech fund). With the relay on, we fill in KFintech's form
+ * and the user only types its CAPTCHA; otherwise, or if KFintech can't be reached, we give the steps for its page.
+ * No PAN (optional on KFintech's form) and no password field: we make the password and keep it for the upload.
+ */
 export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
-  const [auto, setAuto] = useState<boolean | null>(null)
+  const { config, email: myEmail } = useStatementHelp()
+  const auto = config ? config.features.kfintech_auto : null
+  const [period, setPeriod] = useState<Period>("all")
+  const [captcha, setCaptcha] = useState<KfintechCaptcha | null>(null)
+  const [captchaLoading, setCaptchaLoading] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
   const [result, setResult] = useState<Sent | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
 
-  useEffect(() => {
-    api.config().then((c) => setAuto(c.features.kfintech_auto), () => setAuto(false))
+  const loadCaptcha = useCallback(async () => {
+    setCaptchaLoading(true)
+    const input = formRef.current?.elements.namedItem("captcha") as HTMLInputElement | null
+    if (input) input.value = ""
+    try {
+      setCaptcha(await api.kfintechCaptcha())
+    } catch (err) {
+      setCaptcha(null)
+      setProblem({ message: (err as Error).message, code: err instanceof ApiFailure ? err.code : null })
+    } finally {
+      setCaptchaLoading(false)
+    }
   }, [])
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    const body = {
-      pan: String(f.get("pan")),
-      email: String(f.get("email")),
-      from_date: String(f.get("from")),
-      to_date: String(f.get("to")),
-      password: String(f.get("password") ?? ""),
+  // The first CAPTCHA, once the config says the relay is on.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (auto !== true || asked.current) return
+    asked.current = true
+    const t = setTimeout(() => void loadCaptcha(), 0)
+    return () => clearTimeout(t)
+  }, [auto, loadCaptcha])
+
+  async function send(manual: boolean) {
+    const form = formRef.current
+    if (!form || !form.reportValidity()) return
+    const f = new FormData(form)
+    const dates = period === "custom" ? { from: String(f.get("from")), to: String(f.get("to")) } : periodDates(period)
+    if (!manual && !String(f.get("captcha") ?? "").trim()) {
+      setProblem({ message: "Type the characters in the picture.", code: "captcha_required" })
+      return
+    }
+    const body: StatementRequest = {
+      email: String(f.get("email")).trim(),
+      from_date: dates.from,
+      to_date: dates.to,
+      ...(manual ? { manual: true } : { token: captcha?.token ?? "", captcha: String(f.get("captcha") ?? "") }),
     }
     setBusy(true)
-    setError(null)
+    setProblem(null)
     try {
       const res = await api.requestStatement(body)
       track("statement_requested", { mode: res.mode })
       setResult({ ...res, email: body.email, from: body.from_date, to: body.to_date })
     } catch (err) {
-      setError((err as Error).message)
+      const code = err instanceof ApiFailure ? err.code : null
+      setProblem({ message: (err as Error).message, code })
+      if (!manual && code && NEW_CAPTCHA.has(code)) void loadCaptcha()
     } finally {
       setBusy(false)
     }
+  }
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    void send(!auto)
   }
 
   if (result?.mode === "sent") {
@@ -89,17 +155,13 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
         <div className="flex gap-3">
           <MailCheckIcon className="mt-0.5 size-5 shrink-0 text-gain" />
           <div className="text-sm">
-            <p className="font-medium">Request sent to KFintech</p>
-            <p className="mt-1 text-muted-foreground">
-              The statement will arrive at {result.email} in a few minutes. It's emailed only to the address registered with the folios.
-            </p>
+            <p className="font-medium">Request sent</p>
+            <p className="mt-1 text-muted-foreground">KFintech will email it to {result.email} in a few minutes.</p>
           </div>
         </div>
-        <PasswordBox password={result.password} />
-        <p className="text-xs text-muted-foreground">
-          When it arrives, upload it in the Upload PDF tab. You can leave the password empty; this app remembers it until the PDF is added.
-        </p>
-        <Button type="button" onClick={onUpload}>Go to Upload PDF</Button>
+        <ForwardEmail open note="When KFintech's email arrives, forward it to this address. We'll add the statement for you." />
+        <PasswordLine password={result.password} />
+        <Button type="button" variant="outline" className="h-11" onClick={onUpload}>Or upload the PDF</Button>
       </div>
     )
   }
@@ -110,52 +172,60 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
         <ol className="grid list-decimal gap-2 pl-5 marker:text-muted-foreground">
           <li>
             Open{" "}
-            <a className="-my-2 inline-flex items-center gap-1 py-2 text-primary underline-offset-4 hover:underline" href={result.form_url} target="_blank" rel="noopener noreferrer">
-              KFintech's statement page <ExternalLinkIcon className="size-3.5" />
+            <a className={LINK} href={result.form_url} target="_blank" rel="noopener noreferrer">
+              KFintech's page <ExternalLinkIcon className="size-3.5" />
             </a>
+            . Pick <strong>Detailed</strong> and <strong>Specific period</strong>: {day(result.from)} to {day(result.to)}.
           </li>
-          <li>Choose a <strong>Detailed</strong> statement for a specific period, {day(result.from)} to {day(result.to)}.</li>
-          <li>Enter the PAN and {result.email}, then set this password:</li>
+          <li>Enter {result.email} and this password:</li>
         </ol>
-        <PasswordBox password={result.password} />
+        <PasswordLine password={result.password} />
         <p className="text-xs text-muted-foreground">
-          When the email arrives, upload the PDF in the Upload PDF tab and leave the password empty; this app remembers it.
+          Not working? Use{" "}
+          <a className={LINK} href={result.cams_form_url} target="_blank" rel="noopener noreferrer">
+            CAMS's page <ExternalLinkIcon className="size-3.5" />
+          </a>{" "}
+          with the same details.
         </p>
-        <Button type="button" onClick={onUpload}>Go to Upload PDF</Button>
+        <ForwardEmail open note="When the email arrives, forward it to this address. We'll add the statement for you." />
+        <Button type="button" variant="outline" className="h-11" onClick={onUpload}>Or upload the PDF</Button>
       </div>
     )
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-4">
-      <p className="text-sm text-muted-foreground">
-        KFintech emails a detailed statement of every CAMS and KFintech folio. Starting from the first investment gives invested amount, returns and XIRR for every fund.
-      </p>
-      <Field id="r-pan" name="pan" label="PAN" required maxLength={10} pattern={PAN_PATTERN} autoComplete="off"
-        placeholder="ABCDE1234F" className="uppercase" />
-      <Field id="r-email" name="email" label="Registered email" type="email" required autoComplete="email"
-        hint="The email on the mutual fund folios. The statement is only sent there." />
-      <div className="grid grid-cols-2 gap-3">
-        <Field id="r-from" name="from" label="From" type="date" required defaultValue="2000-01-01" max={today()} />
-        <Field id="r-to" name="to" label="To" type="date" required defaultValue={today()} max={today()} />
+    <form ref={formRef} onSubmit={submit} className="grid gap-4">
+      <div className="grid gap-2">
+        <Label htmlFor="r-email">Email linked to your mutual funds</Label>
+        <Input id="r-email" name="email" type="email" required maxLength={50} autoComplete="email" className="h-11"
+          defaultValue={myEmail ?? ""} key={myEmail ?? ""} />
       </div>
-      <Field id="r-password" name="password" label="PDF password (optional)" type="text" autoComplete="off"
-        hint="Leave empty to generate one. 8+ characters with upper and lower case, a number and a symbol; not the PAN." />
-      {auto && (
-        <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-          The PAN and email go to the KFintech request service on RapidAPI (run by CASParser), which fills in KFintech's form for you.
-        </p>
+      <div className="grid gap-2">
+        <Label>Period</Label>
+        <Segmented kind="radio" size="sm" label="Period" value={period} onChange={setPeriod} options={PERIODS} className="w-full [&>button]:flex-1" />
+        {period === "custom" && (
+          <div className="grid grid-cols-2 gap-3">
+            <Input aria-label="From" name="from" type="date" required min="1970-01-01" max={isoDay()} defaultValue="2015-04-01" className="h-11" />
+            <Input aria-label="To" name="to" type="date" required min="1970-01-01" max={isoDay()} defaultValue={isoDay()} className="h-11" />
+          </div>
+        )}
+      </div>
+      {auto && <Captcha captcha={captcha} loading={captchaLoading} onRefresh={() => void loadCaptcha()} />}
+      {problem && (
+        <div className="grid gap-2" role="alert">
+          <p className="text-sm text-loss">{problem.message}</p>
+          {problem.code && OFFER_MANUAL.has(problem.code) && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void send(true)}>
+              Do it on KFintech's page
+            </Button>
+          )}
+        </div>
       )}
-      {auto === false && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          Sending the request to KFintech for you <Badge variant="secondary">Coming soon</Badge>
-        </p>
-      )}
-      {error && <p className="text-sm text-loss" role="alert">{error}</p>}
-      <Button type="submit" disabled={busy || auto === null}>
+      <Button type="submit" className="h-11" disabled={busy || auto === null || (auto && !captcha)}>
         {busy && <Loader2Icon className="animate-spin" />}
-        {busy ? "Requesting… this can take a minute" : auto ? "Request statement" : "Get request steps"}
+        {busy ? "Sending…" : auto ? "Send request" : "Show me how"}
       </Button>
+      <ForwardEmail open note="When KFintech's email arrives, forward it to this address. We'll add the statement for you." />
     </form>
   )
 }
