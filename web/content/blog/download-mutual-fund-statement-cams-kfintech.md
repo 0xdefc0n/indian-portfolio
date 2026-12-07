@@ -65,7 +65,7 @@ One password can work on both. Start with a letter and use 8 to 12 characters. I
 1. [Sign in to PocketFolio](/login) with Google or a one-time link sent to your email.
 2. Click "Add asset" and pick "Mutual funds".
 3. Under "Statement PDF", choose the file you saved from the email.
-4. Click "Has a password? Add it" and type the password you set on the form.
+4. Type the password you set on the form in the "PDF password" box.
 5. Click "Add statement".
 
 While it works, PocketFolio shows "Uploading", "Reading statement" and "Updating dashboard". It reads the PAN printed on the statement and files the funds under that person. If the person is new, PocketFolio adds them. You don't type a PAN anywhere.

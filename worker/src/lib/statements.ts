@@ -14,6 +14,7 @@ import { pendingBackfillStatement, resolveTrackedStatement } from '../market/sto
 import { ApiError, notFound } from './errors'
 import { failQuota, LIMITS, uploadQuota } from './limits'
 import { cleanName, fieldKey, maskPan, memberInsert, normalizePan, panHmac } from './members'
+import { REQUEST_PENDING_KEY } from './kfintech'
 import { precheckPdf } from './pdfcheck'
 import { requestRebuild } from './snapshot'
 import { isQuotaRefusal, quotaStatement, quotaWindow, refusal, secondsLeft, takeQuota } from './quota'
@@ -48,7 +49,15 @@ export const isPdf = (bytes: Uint8Array) => bytes.length >= 4 && bytes[0] === 0x
  */
 export async function uploadStatement(
   t: Tenant,
-  input: { bytes: Uint8Array<ArrayBuffer>; password: string | null },
+  input: {
+    bytes: Uint8Array<ArrayBuffer>
+    password: string | null
+    /**
+     * The statements inbox (lib/statement-inbox.ts): add the PDF only if a password the household already has opened
+     * it (a member's PAN or the KFintech request password). The forwarding address alone doesn't prove whose it is.
+     */
+    knownPasswordOnly?: boolean
+  },
   audit: D1PreparedStatement,
 ): Promise<{ added: AddedStatement } | { queued: QueuedUpload }> {
   const { env } = t
@@ -117,6 +126,7 @@ export async function uploadStatement(
     throw await fail(422, pre.code, pre.code === 'password_required' ? { typed: true } : {})
   }
   const used = pre.passwordIndex === null ? null : candidates[pre.passwordIndex]!
+  if (input.knownPasswordOnly && (!used || used.source === 'typed')) throw await fail(422, 'not_protected')
   let prePan = pre.pan
   if (used?.source === 'pan') {
     // The member's PAN opened it: a strong signal that must agree with the PAN printed in it.
@@ -395,7 +405,9 @@ export async function storeStatement(t: Tenant, vault: Vault, s: StoreInput): Pr
       )
       .bind(t.householdId, s.panHmac, facts.kind, id, LIMITS.statementsPerMember),
   )
-  if (s.pendingPanHmac) {
+  // A per-PAN pending password is done once its statement is in. The household's request password stays: other
+  // statements asked for in the same month share it (lib/kfintech.ts REQUEST_PENDING_KEY); it expires on its own.
+  if (s.pendingPanHmac && s.pendingPanHmac !== REQUEST_PENDING_KEY) {
     stmts.push(db.prepare('DELETE FROM pending_statement_password WHERE household_id = ?1 AND pan_hmac = ?2').bind(t.householdId, s.pendingPanHmac))
   }
   const quota = s.quota === false ? [] : uploadQuota(t.userId)

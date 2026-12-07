@@ -3,6 +3,7 @@
 import { Hono } from 'hono'
 import { handleDlqBatch, noteD1Error } from './lib/alerts'
 import { handleInboundEmail } from './lib/inbound-email'
+import { handleStatementEmail, isStatementsInbox } from './lib/statement-inbox'
 import { CLEANUP_CRON, cleanup } from './lib/cleanup'
 import { consentFromDb, NOTICE_VERSION } from './lib/consent'
 import { LINKED_NOTICE_SQL, NEW_DEVICE_MS, parseLinkedNotice } from './lib/devices'
@@ -10,6 +11,7 @@ import { handleEmailBatch, type EmailJob } from './lib/email'
 import { LANDING_PATH, landingRedirect, serveHome, serveShell, SHELL_PATH } from './lib/home'
 import { RELAY_PREFIX, relayToPostHog } from './lib/posthog-relay'
 import { safeEqual } from './lib/crypto'
+import { KFIN_FORM_URL } from './lib/kfintech'
 import { withEngine } from './lib/engine-client'
 import { ApiError } from './lib/errors'
 import { handleParseBatch, type ParseMessage, TMP_SWEEP_CRON, tmpSweep } from './lib/jobs'
@@ -30,6 +32,8 @@ import { fireRoutes } from './routes/fire'
 import { hookRoutes } from './routes/hooks'
 import { loadTestRoutes } from './routes/loadtest'
 import { jobRoutes } from './routes/jobs'
+import { inboxRoutes } from './routes/inbox'
+import { kfintechRoutes, relayOn } from './routes/kfintech'
 import { marketRoutes } from './routes/market'
 import { memberRoutes } from './routes/members'
 import { metricRoutes } from './routes/metrics'
@@ -82,11 +86,14 @@ app.route('/', marketRoutes)
 app.route('/', loadTestRoutes) // staging only: 404 without the email-sink key (M16)
 app.route('/', hookRoutes) // Cloudflare Notifications → Telegram (M16): 404 without the webhook secret
 
-const KFINTECH_FORM_URL = 'https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement'
 app.get('/config', (c) =>
   c.json({
-    features: { cdsl_fetch: false, kfintech_auto: false, stocks: true }, // D8, D9: "Coming soon"
-    kfintech_form_url: KFINTECH_FORM_URL,
+    // D8: CDSL OTP fetch is "Coming soon". D9 (revised): the KFintech request relay, per environment (KFINTECH_RELAY).
+    features: { cdsl_fetch: false, kfintech_auto: relayOn(c.env), stocks: true },
+    kfintech_form_url: KFIN_FORM_URL,
+    // The statements inbox's base address (§20.1); each household forwards to its own statements+<token>@ address
+    // (GET /api/inbox). null where it isn't set up.
+    statements_inbox: c.env.STATEMENTS_INBOX || null,
     turnstile_site_key: c.env.TURNSTILE_SITE_KEY,
   }),
 )
@@ -125,6 +132,8 @@ app.get('/me', requireSession({ consent: false }), async (c) => {
 app.route('/', accountRoutes)
 app.route('/', memberRoutes)
 app.route('/', statementRoutes)
+app.route('/', kfintechRoutes)
+app.route('/', inboxRoutes)
 app.route('/', jobRoutes)
 app.route('/', portfolioRoutes)
 app.route('/', sipRoutes)
@@ -209,8 +218,13 @@ export default {
     console.log('cron_unhandled', controller.cron)
   },
 
-  // Incoming email (M16): Email Routing's catch-all for @pocketfolio.in → an inbox copy and the owner's Telegram.
+  // Incoming email. The statements inbox (§20.1): forwarded CAS emails become uploads, never copied anywhere. Every
+  // other address (M16, Email Routing's catch-all for @pocketfolio.in) → an inbox copy and the owner's Telegram.
   async email(message, env) {
+    if (isStatementsInbox(env, message.to)) {
+      await handleStatementEmail(message, env)
+      return
+    }
     await handleInboundEmail(message, env)
   },
 

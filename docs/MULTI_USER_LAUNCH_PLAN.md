@@ -49,7 +49,7 @@ be verified during implementation are marked ⚠️ VERIFY, with what to check a
 | D6 | Keep PDFs? 🔒 (revised 2026-11-25) | **Delete after parsing.** Only the parsed data is kept, encrypted. A PDF is parsed straight away from memory when an engine slot is free (the normal case). During a burst it is stored **encrypted in R2 `tmp/`** and queued (§10.1), then deleted right after parsing. **Before storing, the Worker verifies the password, statement type and PAN** with pdf.js, so a queued job needs nothing more from the user (owner decision 2026-11-25: they may have closed the tab). It is never kept longer than 24 h. | Least risk under DPDP, while uploads survive bursts, a closed tab and engine crashes instead of timing out. If the parser improves, users re-upload. |
 | D7 | Pricing 🔒 | **Free with fair-use limits** (§11). No billing at launch. | |
 | D8 | CDSL OTP fetch (CASParser API) 🔒 | **"Coming soon".** UI shown disabled with a badge; backend route not deployed. | Owner: upload plus our own parser only, for now. |
-| D9 | KFintech statement request 🔒 | **Guided manual only.** Keep the helper that generates a compliant PDF password and links to KFintech's own form. Automatic sending via RapidAPI is **"Coming soon"**. | The RapidAPI free plan (25/month) is shared by all users. |
+| D9 | KFintech statement request 🔒 (revised by owner, 2026-12-07) | **Captcha relay, our own code (no RapidAPI).** The Worker fills in KFintech's own mailback form (`mfs.kfintech.com/investor/General/ConsolidatedAccountStatement`): it fetches the form's CAPTCHA image, the user types it in our form, and the Worker posts the form in the same KFintech session. We never solve the CAPTCHA. The guided manual path stays as the fallback. On per environment with `KFINTECH_RELAY` (on locally and on staging; production off until the owner OKs it after a staging check). See §20.1. | RapidAPI's free plan (25/month) was shared by all users; the relay costs nothing and sends the PAN only to KFintech. |
 | D10 | Stocks inside funds 🔒 | **Our own scraper of AMC monthly portfolio disclosures is primary; BharatStock is the fallback** when a scrape fails or an AMC isn't covered yet. | Owner request. §10.3. |
 | D11 | Backend shape 🧪 | **TypeScript Worker (Hono)** for HTTP, auth, DB, crypto, cron and queues, plus **one Python container image ("engine")** for PDF parsing and portfolio analysis. It's deployed as two container classes, `EngineFast` and `EngineBatch` (D16). No Python Worker. | See §3: the parsers won't fit a Python Worker's 128 MB memory or bundle limits. |
 | D12 | Frontend hosting 🧪 | **Workers Static Assets** (the same Worker serves `web/dist`), not Pages. | Cloudflare now recommends Workers for new projects. One origin, so first-party cookies and no CORS. |
@@ -518,7 +518,7 @@ CREATE INDEX parse_job_status ON parse_job(status, expires_at);
 -- (an unencrypted PDF), plus user_id (the uploader, for the audit row), pending_pan_hmac (the pending KFintech password
 -- used), pdf_bytes (for the parked-PDF recount) and updated_at (lost-message detection). Index on (household_id, created_at).
 
-CREATE TABLE pending_statement_password (        -- KFintech guided request (D9); replaces .statement-requests.json
+CREATE TABLE pending_statement_password (        -- KFintech request (D9, §20.1); replaces .statement-requests.json
   household_id  TEXT NOT NULL REFERENCES household(id) ON DELETE CASCADE,
   pan_hmac      TEXT NOT NULL,                   -- keyed by PAN, not member: the person may not be a member yet (D19)
   password_enc  BLOB NOT NULL,
@@ -1801,8 +1801,8 @@ account was deleted", the inactivity notice) are in `src/lib/email.ts`. Breach p
 4. **Onboarding (empty household)**:
    - A bento-style welcome panel explaining the two statement types (CDSL eCAS, CAMS/KFintech CAS).
    - The **Add asset** primary action.
-   - "Fetch with OTP" and the KFintech "Request" flow are hidden until those features ship (owner, 2026-11-28). The
-     request form (`request-statement-form.tsx`) stays in the code for then.
+   - "Fetch with OTP" is hidden until it ships (owner, 2026-11-28). The KFintech request form
+     (`request-statement-form.tsx`) opens from the mutual-fund upload ("No statement yet? Ask KFintech to email it", D9).
 5. **Add asset dialog** (`add-asset-dialog.tsx`, owner 2026-11-28): the one place to add anything, from the header,
    onboarding and Members.
    - A short list first, then the form for what was picked, with "All assets" to go back:
@@ -1815,8 +1815,8 @@ account was deleted", the inactivity notice) are in `src/lib/email.ts`. Breach p
    - **The statement upload** (`statement-upload.tsx`):
    - **Only the file and an optional password (D19).** No PAN field and no member picker. Copy: "Add any family
      member's statement. We'll file it under the right person automatically."
-   - The password field is collapsed by default ("Has a password? Add it"). It opens automatically when the server
-     answers `password_required`, with the hint from §10.1 A5. Most uploads in an existing household need no typing,
+   - The password field ("PDF password (optional)") is always shown (owner, 2026-12-07; it was collapsed behind "Has a
+     password? Add it"). When the server answers `password_required` it gets focus, with the hint from §10.1 A5. Most uploads in an existing household need no typing,
      because members' PANs and pending KFintech passwords are tried automatically.
    - On success, say whose portfolio it went to: "Added to <member name>" or "New member added: <member name>", using
      the holder name from the statement and the masked PAN. The user can rename the member in Members.
@@ -1832,7 +1832,8 @@ account was deleted", the inactivity notice) are in `src/lib/email.ts`. Breach p
      only a parser problem can fail it now), show a toast on the next visit and the safe message with **Try again**,
      which re-opens the dialog. The file is already deleted.
    - The CDSL OTP tab becomes "Coming soon".
-   - In `request-statement-form.tsx`, keep the manual path only and label automatic sending "Coming soon".
+   - `request-statement-form.tsx` sends the request through the relay when `kfintech_auto` is on, else gives the
+     manual steps (D9 revised, §20.1).
 6. **Members**, in Settings or a new tab: rename, see statements per member (kind, as-of date), delete a statement,
    delete a member.
 7. **Settings**:
@@ -2472,7 +2473,7 @@ sign-in email a month).
 - Logo and favicon for the Google consent screen (the existing `favicon.svg` can be the starting point).
 
 ## 20. Later (explicitly out of scope now)
-- CDSL OTP fetch (CASParser API) and automatic KFintech requests. Both are shown as "Coming soon".
+- CDSL OTP fetch (CASParser API), shown as "Coming soon". (Automatic KFintech requests: done, §20.1.)
 - Phone OTP login (needs an SMS provider and TRAI DLT registration in India) and Sign in with Apple (paid developer account).
 - Shared households (invite a spouse with roles), billing and plans, an NSDL CAS parser, and a native mobile app.
 - Daily web push ("PocketFolio today: +₹2,340") after the market day is final. Needs the installed PWA on iOS
@@ -2492,6 +2493,67 @@ sign-in email a month).
 - Autoscaling containers, if Cloudflare adds it. `EnginePool` would then shrink to a thin wrapper.
 
 ---
+
+
+### 20.1 KFintech statement request relay (D9 revised, owner 2026-12-07)
+
+Saves the user a trip to KFintech's site: they give the email on their folios and a period (All time, from 1970, is the
+default; This FY, Last FY or Custom), read KFintech's CAPTCHA in our form, and the Worker sends KFintech's own form for
+them. No PAN (optional on KFintech's form) and no password field (owner, 2026-12-07). All time stays the default even
+after the first statement: builds use each member's newest CAMS/KFintech statement, so a one-year one would replace
+the full history. KFintech emails a Detailed CAS
+(every CAMS and KFintech folio) only to the email registered on the folios.
+
+- **Code:** `worker/src/lib/kfintech.ts` (protocol), `worker/src/routes/kfintech.ts` (API),
+  `web/src/components/request-statement-form.tsx` (UI). Tests: `worker/test/kfintech.test.ts` (KFintech mocked).
+- **Protocol** (read from KFintech's page on 2026-12-07): `GET` the form page for session cookies (ASP.NET session +
+  F5 firewall cookies), `GET /investor/Captcha/GetCaptchaImage` with them, then `POST` the form page,
+  x-www-form-urlencoded, `X-Requested-With: XMLHttpRequest`, fields `defaultExampleRadios=Details`,
+  `defaultExampleRadios1=SpecificYear`, `Fromdate`/`Todate` (dd/mm/yyyy), `EmailId`, `PAN`, `Password`, `confirmPwd`,
+  `Captcha`, and the page's hidden defaults. Answers: `-3` or `Error_Code 400` wrong CAPTCHA; `-100` no investment;
+  `Error_Code 0` sent. The PAN field is sent empty. Browser-like headers are needed: the firewall stalls bare requests. reCAPTCHA is commented out on
+  their page; if they turn it on, the relay stops working and the form falls back to the manual steps.
+- **API:** `POST /api/kfintech/captcha` → `{ token, image }`. The token is KFintech's cookie jar sealed with the
+  household's key (10 minutes; no table). `POST /api/kfintech/request` with `email`, `from_date`, `to_date`, `token` and `captcha` →
+  `{ mode: 'sent', password }`; with `manual: true` (or the relay off) → `{ mode: 'manual', password, form_url }`.
+  Error codes: `invalid_email`, `invalid_dates`, `captcha_required`,
+  `captcha_wrong`, `captcha_expired`, `no_investments` (422), `kfintech_refused` / `kfintech_unavailable` (502),
+  `kfintech_limit` (429).
+- **Password:** we always make it, and it suits both forms so the manual fallback can use either page: 10 characters
+  with a-z, A-Z, 0-9 and one of `@ # *` (KFintech allows 8–12, CAMS 8–15 with one of `@ # $ * _`). One per household,
+  stored sealed in `pending_statement_password` under the key `kfintech-request` (REQUEST_PENDING_KEY) before
+  KFintech is asked; each request keeps it 30 more days. It is **not** deleted when a statement opens with it, so
+  several family members' statements asked for in the same month all open by themselves.
+- **Limits:** 30 CAPTCHAs an hour and 10 submissions a day per household (`LIMITS.kfintech*`).
+- **Privacy:** the email and dates go to KFintech only. The email isn't stored; logs hold only the outcome and
+  timing. Audit event `statement_requested`. **Privacy policy wording: to do, the owner will say when** (the current
+  text says a statement's password isn't kept, which the 30-day request password and the forwarding address change).
+- **Rollout:** staging check with the owner's own folio email, then the owner sets `KFINTECH_RELAY` to `on` for production.
+- **Statements inbox (owner, 2026-12-07):** each household has its own forwarding address,
+  `statements+<token>@pocketfolio.in` (`STATEMENTS_INBOX` plus a tag; staging `statements-staging+…`; production off
+  until the owner OKs it). Anyone in the family forwards the CAMS, KFintech or CDSL email there from any inbox (or a
+  mail filter); the PDFs (up to 5) go through `uploadStatement` like an upload, with the same limits. Code:
+  `worker/src/lib/statement-inbox.ts`, `worker/src/routes/inbox.ts` (`GET /api/inbox`, `POST /api/inbox/new`),
+  `web/src/components/forward-email.tsx`; table `statement_inbox` (migration 0016); tests
+  `worker/test/statement-inbox.test.ts`.
+  - **Whose it is:** the address picks the household, but isn't trusted alone. A PDF is added only if a password the
+    household already has opens it (a member's PAN or the request password: `knownPasswordOnly`), so whoever learns
+    an address can't add a made-up statement. The token is 12 random base32 characters (60 bits), kept sealed with the
+    household's key and looked up by its SHA-256, so the table alone reveals no address. "Get a new address" replaces
+    it; the old one is refused at once. The bare address and unknown tags are refused at SMTP time.
+  - **Replies** go to the account's sign-in email, never to whoever forwarded it: outcomes only, no names or amounts.
+  - **Never copied:** `handleInboundEmail` refuses any `statements…@` address it doesn't serve before the support copy
+    or Telegram, so a statement can't land there through the catch-all.
+  - **Not yet:** Gmail auto-forward filters need the address confirmed first (Gmail emails it a code); we could pass
+    that email on to the account's sign-in address. First-time users who set their own password on KFintech's page get
+    a "couldn't open it" reply and add it in the app instead.
+  - **Owner setup:** Email Routing must deliver `statements+anything@` to the Worker: the catch-all does; a specific
+    `statements@` rule needs Cloudflare's subaddressing turned on.
+- **CAMS as a backup (checked 2026-12-07):** manual only. CAMS's page (`camsonline.com/Investors/Statements/
+  Consolidated-Account-Statement`) shows no picture CAPTCHA, but it loads Google reCAPTCHA once the form is filled in
+  (a token only a real browser on camsonline.com can get, so it can't be relayed and we don't try to get one), encrypts
+  its request body in the browser, and refused a headless browser on page load. The manual steps link to it as the
+  second option ("KFintech's page not working?"); it sends the same CAMS + KFintech statement.
 
 ## 21. Design, growth and extra features (owner's todo, 2026-11-27)
 

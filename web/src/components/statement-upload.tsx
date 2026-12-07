@@ -5,7 +5,7 @@
 // can't tell whose it is, the form asks ("Whose is this?") and sends the file again with the answer. After a
 // statement makes a new member, a member made earlier from a broker file with the same name is offered as the same
 // person (SamePerson).
-import { BookOpenIcon, CheckIcon, ChevronDownIcon, FileUpIcon, Loader2Icon } from "lucide-react"
+import { BookOpenIcon, CheckIcon, FileUpIcon, Loader2Icon } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { QueuedUpload } from "@/components/jobs"
+import { ForwardEmail } from "@/components/forward-email"
+import { RequestStatementForm } from "@/components/request-statement-form"
 import { errorCode, track } from "@/lib/analytics"
 import {
   type AddedBrokerFile, type AddedStatement, ApiFailure, api, type BrokerOwner, isOffline, type MemberSummary, type QueuedUpload as Queued,
@@ -277,10 +279,11 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
   const [queued, setQueued] = useState<Queued["job"] | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [showPassword, setShowPassword] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
 
   const [password, setPassword] = useState("")
+  /** Mutual funds: upload a PDF, or ask KFintech to email the statement (D9 revised). */
+  const [mfTab, setMfTab] = useState<"upload" | "request">("upload")
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -289,7 +292,7 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
 
   async function send(owner?: BrokerOwner) {
     if (!file) return
-    const pw = showPassword ? password : ""
+    const pw = password
     setBusy(true)
     setPhase("uploading")
     setProblem(null)
@@ -328,13 +331,11 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
         setWhose({ kind: err.data.kind === "TRADEBOOK" ? "TRADEBOOK" : "HOLDINGS", broker: String(err.data.broker_name ?? ""),
           suggested: typeof err.data.suggested_name === "string" ? err.data.suggested_name : null })
       } else if (err instanceof ApiFailure && err.code === "file_locked") {
-        setShowPassword(true)
         setProblem({ message: err.message, hint: "Groww's files open with the account holder's PAN in capital letters." })
         requestAnimationFrame(() => passwordRef.current?.focus())
       } else if (err instanceof ApiFailure && err.code === "password_required") {
         // Nothing was stored: open the password field and say what to type (plan §10.1 A5).
         const typed = err.data.typed === true
-        setShowPassword(true)
         setProblem(typed
           ? { message: "That password didn't open this statement.", hint: PASSWORD_HINT }
           : { message: err.message, hint: PASSWORD_HINT })
@@ -379,8 +380,22 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
     setProblem(null)
   }
 
+  const mfTabs = kind === "mf" && (
+    <Segmented kind="radio" label="How to add it" value={mfTab} onChange={(v) => { setMfTab(v); setProblem(null) }} className="w-full [&>button]:flex-1"
+      options={[{ id: "upload", label: "Upload PDF" }, { id: "request", label: "Get it by email" }]} />
+  )
+
+  if (kind === "mf" && mfTab === "request")
+    return (
+      <div className="grid gap-4">
+        {mfTabs}
+        <RequestStatementForm onUpload={() => setMfTab("upload")} />
+      </div>
+    )
+
   return (
     <form onSubmit={submit} className="grid gap-4">
+      {mfTabs}
       {kind === "listed" && (
         <Segmented kind="radio" label="What are you adding?" value={source} onChange={pickSource} className="w-full [&>button]:flex-1"
           options={[{ id: "cdsl", label: "CDSL statement" }, { id: "broker", label: "Broker file" }]} />
@@ -398,14 +413,7 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
         </label>
         {kind === "mf" ? (
           <>
-            <p className="text-xs text-muted-foreground">
-              A{" "}
-              <a className={LINK} href="https://www.camsonline.com" target="_blank" rel="noopener noreferrer">CAMS / KFintech</a>{" "}
-              statement has every fund with its full history: choose “Detailed” with the earliest start date to see
-              returns. A{" "}
-              <a className={LINK} href="https://www.cdslindia.com/CAS/LoginCAS.aspx" target="_blank" rel="noopener noreferrer">CDSL</a>{" "}
-              statement works too.
-            </p>
+            <p className="text-xs text-muted-foreground">A CAMS, KFintech or CDSL statement PDF.</p>
             <Guide slug="download-mutual-fund-statement-cams-kfintech">How to download your CAMS or KFintech statement</Guide>
           </>
         ) : broker ? (
@@ -435,21 +443,14 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
           </>
         )}
       </div>
-      {showPassword ? (
-        <div className="grid gap-2">
-          <Label htmlFor="u-password">{broker || (file && !isPdfFile(file)) ? "File password" : "PDF password"}</Label>
-          <Input id="u-password" ref={passwordRef} name="password" type="password" autoComplete="off" className="h-11"
-            aria-describedby="u-password-hint" value={password} onChange={(e) => { setPassword(e.target.value); if (problem?.hint) setProblem(null) }} />
-          <p id="u-password-hint" className="text-xs text-muted-foreground">
-            Used once to open the file, never saved. Family members' PANs are tried automatically.
-          </p>
-        </div>
-      ) : (
-        <Button type="button" variant="ghost" className="-mx-3 h-11 justify-start px-3 text-muted-foreground" onClick={() => setShowPassword(true)}>
-          <ChevronDownIcon />
-          Has a password? Add it
-        </Button>
-      )}
+      <div className="grid gap-2">
+        <Label htmlFor="u-password">{broker || (file && !isPdfFile(file)) ? "File password (optional)" : "PDF password (optional)"}</Label>
+        <Input id="u-password" ref={passwordRef} name="password" type="password" autoComplete="off" className="h-11"
+          aria-describedby="u-password-hint" value={password} onChange={(e) => { setPassword(e.target.value); if (problem?.hint) setProblem(null) }} />
+        <p id="u-password-hint" className="text-xs text-muted-foreground">
+          If the {broker || (file && !isPdfFile(file)) ? "file" : "PDF"} has a password, type it here.
+        </p>
+      </div>
       {problem && (
         <div className="grid gap-1" role="alert">
           <p className="text-sm text-loss">{problem.message}</p>
@@ -463,6 +464,7 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
           {broker ? "Add file" : "Add statement"}
         </Button>
       )}
+      {kind === "mf" && !busy && <ForwardEmail />}
     </form>
   )
 }

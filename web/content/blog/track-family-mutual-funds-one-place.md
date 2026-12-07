@@ -43,7 +43,7 @@ You never type anyone's PAN (their income tax ID) into a form. PocketFolio reads
 ![PocketFolio's Add asset window. "Mutual funds" (CAMS, KFintech or CDSL PDF) is marked 1 and "Stocks & ETFs" (CDSL PDF or broker file) is marked 2. Fixed deposit, PPF, EPF, Gold, Silver and Gold bonds sit below under "Enter by hand".](add-asset.png "Step 2: pick Mutual funds or Stocks & ETFs. Demo family, made-up figures.")
 
 3. Under "Statement PDF", choose the file from your phone or computer.
-4. If the PDF has a password, tap "Has a password? Add it" and type it in.
+4. If the PDF has a password, type it in the "PDF password" box.
 5. Tap "Add statement".
 
 ![The Add mutual funds form. The "Statement PDF" box holds a file called Asha-CAMS-statement.pdf (1), the "PDF password" box shows dots (2), and the "Add statement" button is marked 3.](upload-form.png "Steps 3 to 5: choose the PDF, add its password, then tap Add statement. Demo data.")

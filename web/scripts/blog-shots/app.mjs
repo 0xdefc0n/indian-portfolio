@@ -161,7 +161,6 @@ const done = (page, file) => {
 
   await dialog.getByRole("button", { name: /Mutual funds/ }).click()
   await dialog.locator("#u-file").setInputFiles({ name: "Asha-CAMS-statement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%demo\n") })
-  await dialog.getByRole("button", { name: "Has a password? Add it" }).click()
   await dialog.locator("#u-password").fill("Meera#2026")
   await page.waitForTimeout(300)
   await annotate(page, [
