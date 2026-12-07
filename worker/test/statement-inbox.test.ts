@@ -8,7 +8,8 @@ import worker from '../src/index'
 import { statementInboxEmail, type StatementInboxEmailJob } from '../src/lib/email'
 import { handleInboundEmail } from '../src/lib/inbound-email'
 import { EARLIEST_DATE } from '../src/lib/kfintech'
-import { handleStatementEmail, inboxTag, isStatementsInbox, looksLikeStatementsInbox } from '../src/lib/statement-inbox'
+import { handleStatementEmail, inboxTag, isStatementsInbox, looksLikeStatementsInbox, REPLIES_PER_HOUR } from '../src/lib/statement-inbox'
+import { NEW_ADDRESSES_PER_DAY } from '../src/routes/inbox'
 import { call, callWith } from './helpers/auth'
 import { FAKE_PAN, FAKE_PAN_2, kfinPages } from './helpers/pdf-fixture'
 import { type Household, newHousehold } from './helpers/tenant'
@@ -88,7 +89,8 @@ describe('inbox addresses', () => {
     expect(inboxTag(e, 'support@pocketfolio.in')).toBeNull()
     expect(isStatementsInbox({ STATEMENTS_INBOX: '' }, 'statements+x@pocketfolio.in')).toBe(false)
     for (const a of ['statements@pocketfolio.in', 'statements-staging+abc@pocketfolio.in', 'statements+x@pocketfolio.in']) expect(looksLikeStatementsInbox(a)).toBe(true)
-    for (const a of ['support@pocketfolio.in', 'mystatements@pocketfolio.in']) expect(looksLikeStatementsInbox(a)).toBe(false)
+    for (const a of ['statement+x@pocketfolio.in', 'statments@pocketfolio.in', 'stmt@pocketfolio.in']) expect(looksLikeStatementsInbox(a)).toBe(true)
+    for (const a of ['support@pocketfolio.in', 'mystatements@pocketfolio.in', 'state@pocketfolio.in']) expect(looksLikeStatementsInbox(a)).toBe(false)
   })
 
   it('gives each household its own lasting address, and a new one on request; nothing readable is stored', async () => {
@@ -108,6 +110,27 @@ describe('inbox addresses', () => {
       .bind(token)
       .first<{ n: number }>()
     expect(leak?.n).toBe(0)
+  })
+
+  it('re-keys an address stored with a plain hash, and gives two first opens the same address', async () => {
+    const h = await newHousehold('inbox')
+    const [one, two] = await Promise.all([address(h), address(h)])
+    expect(one).toBe(two)
+    const token = one.split('+')[1]!.split('@')[0]!
+    const plain = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))), (b) => b.toString(16).padStart(2, '0')).join('')
+    await env.DB.prepare('UPDATE statement_inbox SET token_sha256 = ?2 WHERE household_id = ?1').bind(h.householdId, plain).run()
+    expect(await address(h)).toBe(one) // the GET re-keys it…
+    const { e } = inboxEnv()
+    const m = message(one, forwarded(one, []))
+    await handleStatementEmail(asMsg(m), e)
+    expect(m.setReject).not.toHaveBeenCalled() // …so mail to it still arrives
+  })
+
+  it('caps new addresses per day', async () => {
+    const h = await newHousehold('inbox')
+    for (let i = 0; i < NEW_ADDRESSES_PER_DAY; i++) await address(h, true)
+    const res = await call('/api/inbox/new', { jar: h.jar, method: 'POST' })
+    expect([res.status, (await res.json<{ code: string }>()).code]).toEqual([429, 'inbox_limit'])
   })
 
   it('is a 404 where the inbox is off', async () => {
@@ -132,6 +155,10 @@ describe('statements inbox', () => {
     expect(await statementCount(h)).toBe(1)
     expect(replies).toEqual([expect.objectContaining({ kind: 'statement_inbox', to: h.email, outcomes: ['added'] })]) // not the parent
 
+    // The app's status line: the last email and what happened, outcomes only.
+    const status = await (await call('/api/inbox', { jar: h.jar })).json<{ last: { state: string; outcomes: string[]; at: number } | null }>()
+    expect(status.last).toMatchObject({ state: 'done', outcomes: ['added'] })
+
     // Another family member's statement, asked for the same month, still opens: the password isn't used up.
     fakeEngine(parsed(FAKE_PAN_2, { kind: 'KFINTECH' }))
     await handleStatementEmail(asMsg(message(to, forwarded(to, [statementPdf(kfinPages(FAKE_PAN_2), { userPassword: password })]))), e)
@@ -147,10 +174,35 @@ describe('statements inbox', () => {
     const { e, replies } = inboxEnv()
     await handleStatementEmail(asMsg(message(to, forwarded(to, [statementPdf(kfinPages(FAKE_PAN), { userPassword: 'Unknown#123' })]))), e)
     await handleStatementEmail(asMsg(message(to, forwarded(to, [statementPdf(kfinPages(FAKE_PAN))]))), e) // not protected
-    await handleStatementEmail(asMsg(message(to, forwarded(to, []))), e)
-    expect(replies.map((r) => r.outcomes)).toEqual([['password'], ['password'], ['no_pdf']])
+    await handleStatementEmail(asMsg(message(to, forwarded(to, []))), e) // no PDF: status only, no reply
+    expect(replies.map((r) => r.outcomes)).toEqual([['password'], ['password']])
     expect(await statementCount(h)).toBe(0)
+    // Junk sent to the address isn't charged to the owner's own upload-failure budget.
+    const charged = await env.DB.prepare("SELECT COUNT(*) AS n FROM quota WHERE subject = ?1 AND metric = 'parse_fail'").bind(`user:${h.userId}`).first<{ n: number }>()
+    expect(charged?.n).toBe(0)
+    const status = await (await call('/api/inbox', { jar: h.jar })).json<{ last: { outcomes: string[] } }>()
+    expect(status.last.outcomes).toEqual(['no_pdf'])
     expect(statementInboxEmail(replies[0]!, 'https://pocketfolio.in').subject).toBe("We couldn't add your statement")
+  })
+
+  it('shows "reading" while an email is processed, and a new address starts with no status', async () => {
+    const h = await newHousehold('inbox')
+    await address(h)
+    await env.DB.prepare("UPDATE statement_inbox SET last_at = ?2, last_state = 'reading' WHERE household_id = ?1").bind(h.householdId, Date.now()).run()
+    expect((await (await call('/api/inbox', { jar: h.jar })).json<{ last: unknown }>()).last).toMatchObject({ state: 'reading', outcomes: [] })
+    // A "reading" left behind by a crash doesn't spin forever.
+    await env.DB.prepare('UPDATE statement_inbox SET last_at = ?2 WHERE household_id = ?1').bind(h.householdId, Date.now() - 6 * 60_000).run()
+    expect((await (await call('/api/inbox', { jar: h.jar })).json<{ last: unknown }>()).last).toBeNull()
+    const fresh = await (await call('/api/inbox/new', { jar: h.jar, method: 'POST' })).json<{ last: unknown }>()
+    expect(fresh.last).toBeNull()
+  })
+
+  it('caps replies per household, so the inbox can’t use up the sign-in email quota', async () => {
+    const h = await newHousehold('inbox')
+    const to = await address(h)
+    const { e, replies } = inboxEnv()
+    for (let i = 0; i < REPLIES_PER_HOUR + 2; i++) await handleStatementEmail(asMsg(message(to, forwarded(to, [statementPdf(kfinPages(FAKE_PAN))]))), e)
+    expect(replies).toHaveLength(REPLIES_PER_HOUR)
   })
 
   it('refuses the bare address, a made-up tag and a replaced address, without replying', async () => {
@@ -180,10 +232,21 @@ describe('statements inbox', () => {
     expect(m.forward).not.toHaveBeenCalled()
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const other = message('statements-staging+abcdefghijkl@pocketfolio.in', forwarded('x', [statementPdf(kfinPages(FAKE_PAN))]))
-    await handleInboundEmail(asMsg(other), { ...env, SUPPORT_FORWARD_TO: 'copy@example.com', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1' })
-    expect(other.setReject).toHaveBeenCalledOnce()
-    expect(other.forward).not.toHaveBeenCalled()
+    const relayEnv = { ...env, SUPPORT_FORWARD_TO: 'copy@example.com', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1' }
+    // Another environment's address, typos of it, and a CAS email itself (a mail filter keeps CAMS as the sender).
+    const cases: { to: string; from?: string }[] = [
+      { to: 'statements-staging+abcdefghijkl@pocketfolio.in' },
+      { to: 'statement+abcdefghijkl@pocketfolio.in' },
+      { to: 'statments+abcdefghijkl@pocketfolio.in' },
+      { to: 'support@pocketfolio.in', from: 'CAMS Mailback <donotreply@camsonline.com>' },
+    ]
+    for (const c of cases) {
+      const other = message(c.to, forwarded(c.to, [statementPdf(kfinPages(FAKE_PAN))]))
+      if (c.from) other.headers.set('from', c.from)
+      await handleInboundEmail(asMsg(other), relayEnv)
+      expect(other.setReject).toHaveBeenCalledOnce()
+      expect(other.forward).not.toHaveBeenCalled()
+    }
     expect(fetchSpy).not.toHaveBeenCalled() // no Telegram post
   })
 })

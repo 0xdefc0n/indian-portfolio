@@ -26,6 +26,8 @@ export type PrecheckResult =
   | { ok: false; code: 'password_required'; pages: null }
   | { ok: false; code: 'unrecognised'; pages: number | null }
   | { ok: false; code: 'too_large'; pages: number }
+  /** `requirePassword` and the file opened without one: refused before any page is read (the statements inbox). */
+  | { ok: false; code: 'not_protected'; pages: null }
 
 export const MAX_PAGES = 300
 
@@ -75,7 +77,7 @@ export function findHolderPans(text: string): Set<string> {
  * Pre-check one upload. `candidates` are tried in order (typed password, members' PANs, pending KFintech passwords);
  * a wrong one costs one key derivation, not a reload. The caller maps `passwordIndex` back to its `password_source`.
  */
-export async function precheckPdf(bytes: Uint8Array, candidates: readonly string[]): Promise<PrecheckResult> {
+export async function precheckPdf(bytes: Uint8Array, candidates: readonly string[], opts: { requirePassword?: boolean } = {}): Promise<PrecheckResult> {
   const pdfjs = await loadPdfJs()
   // pdf.js may transfer or detach the buffer it's given: pass a copy so the caller can still send the bytes on.
   const task = pdfjs.getDocument({
@@ -104,6 +106,9 @@ export async function precheckPdf(bytes: Uint8Array, candidates: readonly string
       if (outOfCandidates || (e as Error)?.name === 'PasswordException') return { ok: false, code: 'password_required', pages: null }
       return { ok: false, code: 'unrecognised', pages: null } // not a readable PDF
     }
+    // Only a password we hold can vouch for a file nobody signed in to send (security review, 2026-12-07): stop before
+    // decoding any content, so a crafted unprotected PDF costs nothing.
+    if (opts.requirePassword && tried < 0) return { ok: false, code: 'not_protected', pages: null }
     const pages = doc.numPages
     if (pages > MAX_PAGES) return { ok: false, code: 'too_large', pages }
 

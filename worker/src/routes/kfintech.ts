@@ -12,9 +12,12 @@ import {
   CAMS_FORM_URL, EARLIEST_DATE, generatePassword, KFIN_FORM_URL, KfinUnavailable, openSession, REQUEST_PENDING_KEY, sealSession, startSession,
   submitRequest, todayIst, validPassword,
 } from '../lib/kfintech'
+import {
+  assertBreakerClosed, assertGlobalSlot, assertNoCooldown, EMAIL_SUBMITS_PER_DAY, emailSubject, noteFailure, startCooldown,
+} from '../lib/kfintech-guard'
 import { kfintechCaptchaQuota, kfintechRequestQuota } from '../lib/limits'
 import { fieldKey } from '../lib/members'
-import { takeQuota } from '../lib/quota'
+import { quotaCounts, type QuotaSpec, secondsLeft, takeQuota } from '../lib/quota'
 import { tenant, type Tenant } from '../lib/tenant'
 import { requireSession } from '../middleware/session'
 import type { AppBindings, AppEnv } from '../types'
@@ -30,23 +33,31 @@ const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/
 
 export const relayOn = (env: Pick<AppEnv, 'KFINTECH_RELAY'>) => env.KFINTECH_RELAY === 'on'
 
-async function quotaOrThrow(env: AppEnv, spec: Parameters<typeof takeQuota>[1][number], code: string) {
-  const q = await takeQuota(env, [spec])
+async function quotaOrThrow(env: AppEnv, specs: Parameters<typeof takeQuota>[1], code: string) {
+  const q = await takeQuota(env, specs)
   if (!q.ok) throw new ApiError(429, code, { retry_after: q.retryAfter })
 }
 
 kfintechRoutes.post('/kfintech/captcha', signedIn, async (c) => {
   if (!relayOn(c.env)) throw new ApiError(404, 'not_found')
   const t = tenant(c)
-  await quotaOrThrow(c.env, kfintechCaptchaQuota(t.householdId), 'kfintech_limit')
+  // Cheapest first, and nothing reaches KFintech while it's failing or this household just asked (lib/kfintech-guard.ts).
+  await assertBreakerClosed(c.env)
+  await assertNoCooldown(c.env, t.householdId, null)
+  await quotaOrThrow(c.env, [kfintechCaptchaQuota(t.householdId)], 'kfintech_limit')
+  await assertGlobalSlot(c.env, 'captcha')
   const started = Date.now()
   try {
     const { jar, image, type } = await startSession()
     const token = await sealSession(await t.vault(), jar)
     console.log('kfintech_captcha', { ok: true, ms: Date.now() - started })
+    c.header('Cache-Control', 'private, no-store')
     return c.json({ token, image: `data:${type};base64,${btoa(String.fromCharCode(...image))}` })
   } catch (err) {
-    if (err instanceof KfinUnavailable) console.log('kfintech_captcha', { ok: false, reason: err.reason, ms: Date.now() - started })
+    if (err instanceof KfinUnavailable) {
+      console.log('kfintech_captcha', { ok: false, reason: err.reason, ms: Date.now() - started })
+      await noteFailure(c.env, err.reason)
+    }
     throw err
   }
 })
@@ -92,26 +103,43 @@ kfintechRoutes.post('/kfintech/request', signedIn, async (c) => {
 
   if (input.manual || !relayOn(c.env)) {
     const password = await requestPassword(t, now)
+    c.header('Cache-Control', 'private, no-store')
     return c.json({ mode: 'manual', password, form_url: KFIN_FORM_URL, cams_form_url: CAMS_FORM_URL })
   }
 
   const captcha = typeof body?.captcha === 'string' ? body.captcha.trim() : ''
   if (!/^[A-Za-z0-9]{3,6}$/.test(captcha)) throw new ApiError(400, 'captcha_required')
   const jar = await openSession(await t.vault(), body?.token, now)
-  await quotaOrThrow(c.env, kfintechRequestQuota(t.householdId), 'kfintech_limit')
+  await assertBreakerClosed(c.env, now)
+  await assertNoCooldown(c.env, t.householdId, input.email, now)
+  // The per-address cap spans households, so it's checked here but only counted once KFintech has read the form
+  // (not for a mistyped CAPTCHA): nobody can lock a family's address out with bad CAPTCHAs (security review).
+  const emailCap: QuotaSpec = { subject: await emailSubject(c.env, input.email), metric: 'kfin_email', period: 'day', limit: EMAIL_SUBMITS_PER_DAY }
+  if ((await quotaCounts(c.env, [emailCap], now))[0]! >= EMAIL_SUBMITS_PER_DAY) throw new ApiError(429, 'kfintech_limit', { retry_after: secondsLeft('day', now) })
+  await quotaOrThrow(c.env, [kfintechRequestQuota(t.householdId)], 'kfintech_limit')
+  await assertGlobalSlot(c.env, 'submit', now)
 
   const password = await requestPassword(t, now)
   let outcome
   try {
     outcome = await submitRequest(jar, { email: input.email, from: input.from, to: input.to, password, captcha }, now)
   } catch (err) {
-    if (err instanceof KfinUnavailable) console.log('kfintech_request', { outcome: 'unavailable', reason: err.reason, ms: Date.now() - now })
+    if (err instanceof KfinUnavailable) {
+      console.log('kfintech_request', { outcome: 'unavailable', reason: err.reason, ms: Date.now() - now })
+      await noteFailure(c.env, err.reason)
+    }
     throw err
   }
   console.log('kfintech_request', { outcome, ms: Date.now() - now }) // the outcome only: no email or dates
+  if (outcome !== 'captcha_wrong') await takeQuota(c.env, [emailCap], now).catch(() => undefined)
   if (outcome === 'captcha_wrong') throw new ApiError(400, 'captcha_wrong')
   if (outcome === 'no_investments') throw new ApiError(422, 'no_investments')
-  if (outcome === 'refused') throw new ApiError(502, 'kfintech_refused')
+  if (outcome === 'refused') {
+    await noteFailure(c.env, 'refused', Date.now(), t.householdId) // one household counts once toward the breaker
+    throw new ApiError(502, 'kfintech_refused')
+  }
+  await startCooldown(c.env, t.householdId, input.email, now)
   await (await auditStatement(c, 'statement_requested')).run()
+  c.header('Cache-Control', 'private, no-store')
   return c.json({ mode: 'sent', password })
 })

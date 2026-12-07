@@ -389,7 +389,7 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
     return (
       <div className="grid gap-4">
         {mfTabs}
-        <RequestStatementForm onUpload={() => setMfTab("upload")} />
+        <RequestStatementForm onUpload={() => setMfTab("upload")} onAdded={onDone} />
       </div>
     )
 
@@ -464,7 +464,7 @@ export function UploadForm({ onDone, onQueued, kind = "mf", source: startSource 
           {broker ? "Add file" : "Add statement"}
         </Button>
       )}
-      {kind === "mf" && !busy && <ForwardEmail />}
+      {kind === "mf" && !busy && <ForwardEmail onAdded={onDone} />}
     </form>
   )
 }

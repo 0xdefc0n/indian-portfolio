@@ -111,13 +111,15 @@ export async function uploadStatement(
   // A4: candidate passwords, in order: typed, each member's PAN, pending KFintech passwords.
   const candidates = await candidatePasswords(vault, typed, members, pendingRes!.results as PendingRow[])
   const fail = async (status: 422, code: string, extra: Record<string, unknown> = {}) => {
-    await takeQuota(env, [failQuota(t.userId)]).catch(() => undefined) // the refusal itself is the 429 next time
+    // The refusal itself is the 429 next time. Not for the statements inbox: anyone with a family's address could
+    // otherwise use up the owner's own upload budget with junk PDFs (security review, 2026-12-07).
+    if (!input.knownPasswordOnly) await takeQuota(env, [failQuota(t.userId)]).catch(() => undefined)
     log('upload_failed', code, started)
     return new ApiError(status, code, extra)
   }
 
   // A5: open, detect the type, find the holder's PAN, count pages.
-  const pre = await precheckPdf(bytes, candidates.map((c) => c.password))
+  const pre = await precheckPdf(bytes, candidates.map((c) => c.password), { requirePassword: input.knownPasswordOnly })
   if (!pre.ok) {
     if (pre.code === 'password_required' && !typed) {
       log('upload_needs_password', pre.code, started) // the first statement of a household: not a failure
@@ -176,7 +178,7 @@ export async function uploadStatement(
     const code = engineFailure(parsed.code, pre.kind)
     if (code === 'parse_timeout') {
       // A parse that ran out of time used the slot for a minute: it counts as a failed one (security audit NV-04).
-      await takeQuota(env, [failQuota(t.userId)]).catch(() => undefined)
+      if (!input.knownPasswordOnly) await takeQuota(env, [failQuota(t.userId)]).catch(() => undefined)
       log('upload_failed', code, started)
       throw new ApiError(504, code)
     }

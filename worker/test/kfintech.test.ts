@@ -9,6 +9,7 @@ import {
   mergeCookies, readOutcome, REQUEST_PENDING_KEY, sealSession, SESSION_TTL_MS, validPassword,
 } from '../src/lib/kfintech'
 import { LIMITS } from '../src/lib/limits'
+import { assertGlobalSlot, COOLDOWN_S, EMAIL_SUBMITS_PER_DAY, FAIL_MAX, GLOBAL_SUBMITS_PER_MIN } from '../src/lib/kfintech-guard'
 import { quotaWindow } from '../src/lib/quota'
 import { call, callWith } from './helpers/auth'
 import { type Household, newHousehold } from './helpers/tenant'
@@ -21,7 +22,9 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9])
 type Kfin = { answer: string; posts: { body: URLSearchParams; cookie: string | null; xrw: string | null }[]; captchaCookie: string | null; down: boolean }
 let kfin: Kfin
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Each test starts with no cooldowns, failures or per-email counts (lib/kfintech-guard.ts): they share an address.
+  await env.DB.batch([env.DB.prepare('DELETE FROM rate_limit'), env.DB.prepare("DELETE FROM quota WHERE metric = 'kfin_email'")])
   kfin = { answer: JSON.stringify({ Dtinformation: [{ Error_Code: '0' }] }), posts: [], captchaCookie: null, down: false }
   const guard = globalThis.fetch
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -148,9 +151,18 @@ describe('/api/kfintech', () => {
     const audit = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_event WHERE household_id = ?1 AND event = 'statement_requested'").bind(h.householdId).first<{ n: number }>()
     expect(audit?.n).toBe(1)
 
-    // Asking again (say for another family member's email) reuses the household's password, so every statement
-    // asked for this month opens by itself.
-    const again = await post(h, '/api/kfintech/request', { ...form(), token: (await captcha(h)).token, captcha: 'zz9zz' })
+    // KFintech takes 5–10 minutes: asking again straight away is a "wait", before any KFintech call.
+    const calls = kfin.posts.length
+    const soon = await post(h, '/api/kfintech/captcha')
+    expect(soon.status).toBe(429)
+    expect(await soon.json()).toMatchObject({ code: 'kfintech_wait' })
+    expect(Number(soon.headers.get('retry-after'))).toBeGreaterThan(9 * 60)
+    expect(kfin.posts).toHaveLength(calls)
+
+    // Later (say for another family member's email) it reuses the household's password, so every statement asked for
+    // this month opens by itself.
+    await env.DB.prepare('DELETE FROM rate_limit').run()
+    const again = await post(h, '/api/kfintech/request', { ...form({ email: 'other@example.com' }), token: (await captcha(h)).token, captcha: 'zz9zz' })
     expect((await again.json<{ password: string }>()).password).toBe(out.password)
   })
 
@@ -170,6 +182,7 @@ describe('/api/kfintech', () => {
       ['-3', 400, 'captcha_wrong'],
       ['-100', 422, 'no_investments'],
       [JSON.stringify({ status: 'error' }), 502, 'kfintech_refused'],
+      ['x'.repeat(20_000), 502, 'kfintech_refused'], // an answer far bigger than any KFintech sends: not read
     ]
     for (const [answer, status, code] of cases) {
       kfin.answer = answer
@@ -236,6 +249,62 @@ describe('/api/kfintech', () => {
     const config = await callWith(off, '/api/config')
     expect((await config.json<{ features: { kfintech_auto: boolean } }>()).features.kfintech_auto).toBe(false)
     expect(kfin.posts).toHaveLength(0)
+  })
+
+  it('makes an address wait after a request, across households too', async () => {
+    const a = await newHousehold('kfin')
+    const b = await newHousehold('kfin')
+    expect((await post(a, '/api/kfintech/request', { ...form(), token: (await captcha(a)).token, captcha: 'ab12c' })).status).toBe(200)
+    // Another household asking for the same address: refused before KFintech, so nobody can flood an inbox.
+    const res = await post(b, '/api/kfintech/request', { ...form(), token: (await captcha(b)).token, captcha: 'ab12c' })
+    expect([res.status, (await res.json<{ code: string }>()).code]).toEqual([429, 'kfintech_wait'])
+    expect(Number(res.headers.get('retry-after'))).toBeLessThanOrEqual(COOLDOWN_S)
+    expect(kfin.posts).toHaveLength(1)
+  })
+
+  it('caps the forms sent for one address per day; a wrong CAPTCHA doesn’t count', async () => {
+    const h = await newHousehold('kfin')
+    kfin.answer = '-3' // wrong CAPTCHA: not counted, so bad CAPTCHAs can't lock an address out
+    for (let i = 0; i < 3; i++) {
+      expect((await post(h, '/api/kfintech/request', { ...form(), token: (await captcha(h)).token, captcha: 'ab12c' })).status).toBe(400)
+    }
+    kfin.answer = '-100' // read by KFintech (no funds for it): counted, and no cooldown starts
+    for (let i = 0; i < EMAIL_SUBMITS_PER_DAY; i++) {
+      const r = await post(h, '/api/kfintech/request', { ...form(), token: (await captcha(h)).token, captcha: 'ab12c' })
+      expect(r.status).toBe(422)
+    }
+    const over = await post(h, '/api/kfintech/request', { ...form(), token: (await captcha(h)).token, captcha: 'ab12c' })
+    expect([over.status, (await over.json<{ code: string }>()).code]).toEqual([429, 'kfintech_limit'])
+    expect(kfin.posts).toHaveLength(3 + EMAIL_SUBMITS_PER_DAY) // within the household's own 10 a day
+  })
+
+  it('caps every user together per minute', async () => {
+    const now = Date.now()
+    for (let i = 0; i < GLOBAL_SUBMITS_PER_MIN; i++) await assertGlobalSlot(env, 'submit', now)
+    await expect(assertGlobalSlot(env, 'submit', now)).rejects.toMatchObject({ status: 503, code: 'kfintech_busy' })
+  })
+
+  it('counts one household’s refusals once toward the pause, so one account can’t pause it for everyone', async () => {
+    const h = await newHousehold('kfin')
+    kfin.answer = JSON.stringify({ status: 'error' })
+    for (let i = 0; i < FAIL_MAX + 1; i++) {
+      const body = { ...form({ email: `r${i}@example.com` }), token: (await captcha(h)).token, captcha: 'ab12c' }
+      expect((await post(h, '/api/kfintech/request', body)).status).toBe(502)
+    }
+    expect((await post(h, '/api/kfintech/captcha')).status).toBe(200) // still open for business
+  })
+
+  it('stops calling KFintech after repeated failures, and gives the manual steps', async () => {
+    const h = await newHousehold('kfin')
+    kfin.down = true
+    for (let i = 0; i < FAIL_MAX; i++) expect((await post(h, '/api/kfintech/captcha')).status).toBe(502)
+    kfin.down = false
+    const seen = vi.mocked(globalThis.fetch).mock.calls.length
+    const paused = await post(h, '/api/kfintech/captcha')
+    expect([paused.status, (await paused.json<{ code: string }>()).code]).toEqual([503, 'kfintech_unavailable'])
+    expect(vi.mocked(globalThis.fetch).mock.calls.length).toBe(seen) // KFintech wasn't called
+    // The manual steps still work.
+    expect((await (await post(h, '/api/kfintech/request', { ...form(), manual: true })).json<{ mode: string }>()).mode).toBe('manual')
   })
 
   it('needs a session', async () => {
