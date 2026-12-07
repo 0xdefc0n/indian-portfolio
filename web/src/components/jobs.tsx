@@ -1,12 +1,11 @@
-// Queued uploads (plan §10.1 D, §13 item 5): the dialog's queued state, the Processing list on Members, and the
-// failed-upload toast on the next visit. Jobs carry no PDF data, names or PANs; only ids and status.
+// Queued uploads (plan §10.1 D, §13 item 5): the dialog's queued state, the Processing list on Members (failed uploads
+// show as dashboard notices: lib/notices.ts). Jobs carry no PDF data, names or PANs; only ids and status.
 import { CircleAlertIcon, Loader2Icon, RotateCcwIcon, XIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { type AddedStatement, api, type Job, jobMessage, SignedOut } from "@/lib/api"
-import { openMembers } from "@/lib/members-dialog"
 import { queueLine, type QueueView } from "@/lib/queue"
 
 /**
@@ -157,42 +156,3 @@ export function ProcessingList({ jobs, onRetry, onChange }: { jobs: Job[]; onRet
     </section>
   )
 }
-
-const SEEN_KEY = "pf.failedJobsSeen"
-
-/**
- * On the next visit after a queued upload failed, say so once, with "Try again" (plan §13 item 5). Remembers which
- * job ids it showed (ids only) in localStorage.
- */
-export function FailedJobNotices() {
-  useEffect(() => {
-    let stop = false
-    api.jobs().then(
-      (jobs) => {
-        if (stop) return
-        let seen: string[] = []
-        try {
-          seen = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]")
-        } catch {
-          seen = []
-        }
-        const fresh = jobs.filter((j) => (j.status === "failed" || j.status === "expired") && !seen.includes(j.id))
-        for (const j of fresh) {
-          toast.error("A statement couldn't be added", {
-            description: jobMessage(j.error_code),
-            action: { label: "Try again", onClick: () => openMembers({ add: true }) },
-            duration: 10_000,
-          })
-        }
-        const keep = jobs.map((j) => j.id).filter((id) => seen.includes(id) || fresh.some((f) => f.id === id))
-        localStorage.setItem(SEEN_KEY, JSON.stringify(keep))
-      },
-      () => undefined,
-    )
-    return () => {
-      stop = true
-    }
-  }, [])
-  return null
-}
-

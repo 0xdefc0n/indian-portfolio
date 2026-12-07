@@ -55,9 +55,17 @@ The lowest text pair across both themes is light-mode gain on the page backgroun
 ## 4. Surfaces, type, motion
 
 - `.glass` cards (24 px radius), `.glass-hero` with a gold hairline, `.lift` hover (0.5 s), `.btn-gold`.
+- Dashboard notices (`components/notices.tsx`; owner, 2026-12-07): ongoing messages (updates in progress, NAV notes, a
+  newer CDSL statement needed, a failed upload) are compact `.glass` cards above the page content, with an icon tile,
+  the title then the detail, an optional gold text action and a close button. On a phone a card is two lines (the
+  title, then "More info"), and the full text and the action open in a dialog. Two show at a time, most urgent first,
+  with "N more notices" for the rest. They open and close with the `.expander` height ease plus a fade and a 6 px
+  slide. A closed notice comes back only when what it's about changes.
 - Hero figure 44/64 px; section titles 16 px; card figures 18–24 px; labels in sentence case, 13 px, muted.
 - Motion: `.rise` 0.9 s staggered, rolling numbers, the chart draws in over 1.8 s, the allocation bar and share rings
-  ease over 0.7–1 s. All of it is off under reduced motion.
+  ease over 0.7–1 s. Loading placeholders (`Skeleton`) carry one soft band of light that sweeps left to right every
+  1.8 s across all of them together (`.skeleton-sweep`; owner, 2026-12-07, in place of the opacity pulse). All of it
+  is off under reduced motion.
 
 ## 5. Brand files (`npm run icons` → `web/scripts/brand.mjs`)
 

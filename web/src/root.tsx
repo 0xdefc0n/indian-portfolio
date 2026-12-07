@@ -5,13 +5,14 @@ import { StrictMode, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Route, Router, Switch, useLocation } from "wouter"
 
-import { FailedJobNotices } from "@/components/jobs"
+import { DashboardPlaceholder } from "@/components/dashboard-skeleton"
 import { InstallSheet, OfflinePanel, ThemeColorSync, UpdatePrompt } from "@/components/pwa"
 import { Toaster } from "@/components/ui/sonner"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { enterAppScreen } from "@/lib/analytics"
 import { deviceLine, isOffline, type Me, onSignedOutHome, SignedOut } from "@/lib/api"
+import { prefetchPortfolio } from "@/lib/first-portfolio"
 import { forgetMe, loadMe, signedInThisLoad } from "@/lib/me"
 import { openMembers, useMembersDialog } from "@/lib/members-dialog"
 import { countLaunch, useReloadWhenOnline } from "@/lib/pwa"
@@ -20,11 +21,20 @@ import { LoginPage, VerifyLinkPage } from "@/pages/login"
 import { App, BlogIndexPage, BlogPostPage, ConsentPage, FirePage, LandingPage, LinkPage, MembersDialog, PrivacyPage, SecurityPage, SettingsPage, TermsPage } from "@/pages/lazy"
 
 
+const pageSkeleton = <Skeleton className="mx-auto mt-24 h-40 max-w-md rounded-[24px]" />
+
 /**
  * Loads the session (/api/me); a 401 sends the user to /login via the global handler in lib/api.ts. Until the
  * current privacy notice is accepted, every signed-in page is the consent screen (plan §12, M14).
+ *
+ * The page's code (and the consent screen's) downloads beside /api/me, not after it, and `placeholder` (the page's shape) shows until both are
+ * in. `consented` runs once /api/me says the page may load its data: the dashboard starts its snapshot request there.
  */
-function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
+function SignedIn({ page: Page, placeholder = pageSkeleton, consented }: {
+  page: React.ComponentType<{ me: Me }> & { preload?: () => void }
+  placeholder?: React.ReactNode
+  consented?: () => void
+}) {
   const [me, setMe] = useState<Me | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [offline, setOffline] = useState(false)
@@ -39,6 +49,11 @@ function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
     })
   }
   useEffect(load, [])
+  useEffect(() => Page.preload?.(), [Page])
+  useEffect(() => ConsentPage.preload(), []) // 4 KB; until /api/me answers, nobody knows which of the two shows
+  useEffect(() => {
+    if (me?.consent_ok) consented?.()
+  }, [me?.consent_ok, consented])
   useEffect(enterAppScreen, []) // no session recording on a signed-in screen (lib/analytics.ts)
   useReloadWhenOnline(load, offline)
   useEffect(() => {
@@ -66,12 +81,11 @@ function SignedIn({ page: Page }: { page: React.ComponentType<{ me: Me }> }) {
         Couldn't load your account: {error}. Reload to try again.
       </p>
     )
-  if (!me) return <Skeleton className="mx-auto mt-24 h-40 max-w-md rounded-[24px]" />
-  if (!me.consent_ok) return <ConsentPage me={me} onAccepted={accepted} />
+  if (!me) return placeholder
+  if (!me.consent_ok) return <Suspense fallback={placeholder}><ConsentPage me={me} onAccepted={accepted} /></Suspense>
   return (
     <>
-      <Page me={me} />
-      <FailedJobNotices />
+      <Suspense fallback={placeholder}><Page me={me} /></Suspense>
       <MembersPopup />
     </>
   )
@@ -109,7 +123,7 @@ function Home({ ssrPath }: { ssrPath?: string }) {
     onSignedOutHome(() => setSignedOut(true))
     return () => onSignedOutHome(null)
   }, [landingDoc])
-  return landingDoc || signedOut ? <LandingPage /> : <SignedIn page={App} />
+  return landingDoc || signedOut ? <LandingPage /> : <SignedIn page={App} placeholder={<DashboardPlaceholder />} consented={prefetchPortfolio} />
 }
 
 function NotFound() {
@@ -128,7 +142,7 @@ export function Root({ ssrPath }: { ssrPath?: string }) {
       <Router ssrPath={ssrPath}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
           <TooltipProvider delayDuration={150}>
-            <Suspense fallback={<Skeleton className="mx-auto mt-24 h-40 max-w-md rounded-[24px]" />}>
+            <Suspense fallback={pageSkeleton}>
               <Switch>
                 <Route path="/login/verify" component={VerifyLinkPage} />
                 <Route path="/login" component={LoginPage} />
