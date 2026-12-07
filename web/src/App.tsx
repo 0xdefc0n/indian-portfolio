@@ -1,13 +1,15 @@
-import { BuildingIcon, FileTextIcon, InfoIcon, Loader2Icon } from "lucide-react"
+import { BuildingIcon, FileTextIcon, Loader2Icon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { AppHeader } from "@/components/app-header"
+import { DashboardSkeleton } from "@/components/dashboard-skeleton"
 import { LegalFooter } from "@/components/legal-footer"
 import { type AddPick, AddAssetDialog, AddAssetTrigger, type Have } from "@/components/add-asset-dialog"
 import { type AssetDialogState, AssetDialogs } from "@/components/asset-dialogs"
 import { AddAssetButton, FixedIncome, GoldSilver } from "@/components/fixed-income"
 import type { Slice } from "@/components/allocation-strip"
 import { AssetsView } from "@/components/assets-view"
+import { NoticeStack } from "@/components/notices"
 import { AllocationDonut } from "@/components/allocation-donut"
 import { type AssetClass, AssetClasses, FamilyCard, type FamilyRow } from "@/components/family"
 import { type AssetKind, holdingKind } from "@/lib/asset-kind"
@@ -19,7 +21,6 @@ import { PageTitle, Panel } from "@/components/panel"
 import { OfflinePanel } from "@/components/pwa"
 import { useAutoInstallPrompt, useReloadWhenOnline } from "@/lib/pwa"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { ValueChart } from "@/components/value-chart"
 import { FundDialog } from "@/components/fund-dialog"
 import { StockExposure } from "@/components/stock-exposure"
@@ -28,9 +29,10 @@ import {
 } from "@/components/overview"
 import { Segmented } from "@/components/ui/segmented"
 import { OpenFundContext } from "@/lib/fund-context"
-import { onMembersChanged } from "@/lib/members-dialog"
+import { onMembersChanged, openMembers } from "@/lib/members-dialog"
+import { brokerNotice, type Notice, shortHash, useClosedNotices, useFailedJobs } from "@/lib/notices"
 import {
-  api, type Daily, type Holding, isOffline, type MarketStatus, type Me, type Member, type Portfolio, SignedOut, type StockCost, waitForPortfolio,
+  api, type Daily, type Holding, isOffline, type Job, jobMessage, type MarketStatus, type Me, type Member, type Portfolio, SignedOut, type StockCost, waitForPortfolio,
 } from "@/lib/api"
 import { DailyReturns } from "@/components/daily-returns"
 import { byFund } from "@/lib/daily"
@@ -38,6 +40,7 @@ import { day, inr, inrShort, monthly, pct } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { upcomingSips } from "@/lib/sips"
 import { costKnown, dated, holdingFlows, xirr } from "@/lib/xirr"
+import { loadPortfolio } from "@/lib/first-portfolio"
 import { assetFlows, assetTotals, fixedOnly, forMember, metalsOnly, revalueSgbs, useAssets, valued } from "@/lib/assets"
 
 const EVERYONE = "all"
@@ -111,35 +114,44 @@ function BuildingState() {
   )
 }
 
-/** The latest NAV day is still filling in (nav-ingest runs a few times a night): say so, quietly. */
-function NavsUpdatingHint({ market }: { market: MarketStatus }) {
-  return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-      <InfoIcon className="size-3.5" />
-      Some funds' NAVs for {day(market.latest_nav_date)} are still coming in. Values update by themselves.
-    </p>
-  )
-}
-
-/** "Updating to today's NAV…" while a rebuild is due (plan §13 item 8). */
-function UpdatingBanner({ stale }: { stale: boolean }) {
-  return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-      <Loader2Icon className="size-3.5 animate-spin" />
-      {stale ? "Updating to today's NAV…" : "Updating your dashboard…"}
-    </p>
-  )
-}
-
-function LoadingState() {
-  return (
-    <div className="grid gap-4 lg:grid-cols-12">
-      <Skeleton className="h-[540px] rounded-[24px] lg:col-span-8" />
-      <Skeleton className="h-[540px] rounded-[24px] lg:col-span-4" />
-      {/* the four asset-class cards */}
-      {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36 rounded-[20px] lg:col-span-3" />)}
-    </div>
-  )
+/**
+ * The dashboard's notices (components/notices.tsx), most urgent first: failed uploads, a newer CDSL statement needed,
+ * updates in progress (plan §13 item 8), then NAV notes. Each key says what makes a closed notice worth showing again.
+ */
+function dashboardNotices({ data, market, failed, updating, upload }: {
+  data: Portfolio
+  market: MarketStatus | null
+  failed: Job[]
+  updating: boolean
+  upload: () => void
+}): Notice[] {
+  const out: Notice[] = failed.map((j) => ({
+    key: `job:${j.id}`, tone: "error", title: "A statement couldn't be added", detail: jobMessage(j.error_code), action: { label: "Try again", onClick: upload },
+  }))
+  if (!data.members.length) return out
+  const broker = brokerNotice(data.members, upload)
+  if (broker) out.push(broker)
+  if (updating) {
+    out.push({ key: "updating", tone: "progress", title: data.stale ? "Updating to today's NAV…" : "Updating your dashboard…", detail: "Your dashboard refreshes by itself when it's done." })
+  }
+  // Months valued at the statement's own NAVs: a sold fund's daily NAVs are downloading, or don't exist
+  const estimated = data.members.filter((m) => m.history_note === "estimated")
+  if (data.members.some((m) => m.history_note === "waiting")) {
+    out.push({
+      key: "enriching", tone: "progress", title: "Enriching your chart…",
+      detail: "We're fetching daily NAVs for funds you've sold. Until then those months use the NAVs printed in your statement. It updates by itself.",
+    })
+  } else if (estimated.length) {
+    out.push({
+      key: `estimated:${shortHash(estimated.map((m) => m.id))}`, tone: "info", title: "Some months use your statement's NAVs",
+      detail: "Daily NAVs aren't available for a fund you've sold, so those months on your chart use the NAVs printed in your statement.",
+    })
+  }
+  // The latest NAV day is still filling in (nav-ingest runs a few times a night)
+  if (!updating && market?.latest_nav_date && !market.final) {
+    out.push({ key: `navs:${market.latest_nav_date}`, tone: "info", title: `Some funds' NAVs for ${day(market.latest_nav_date)} are still coming in`, detail: "Values update by themselves." })
+  }
+  return out
 }
 
 export default function App({ me }: { me: Me }) {
@@ -163,7 +175,7 @@ export default function App({ me }: { me: Me }) {
   const [costs, setCosts] = useState<StockCost[]>([])
   const load = useCallback(() => {
     api.tradebooks().then((t) => setCosts(t.costs), () => undefined)
-    api.portfolio().then(
+    loadPortfolio().then(
       (d) => {
         setOffline(false)
         setError(null)
@@ -293,8 +305,6 @@ export default function App({ me }: { me: Me }) {
     const prev = history.length >= 2 ? history[history.length - 2] : null
     const change = prev ? history[history.length - 1].value - prev.value : null
     const historyPartial = members.some((m) => !m.history_covers_all)
-    // Months valued at the statement's own NAVs (a sold fund's daily NAVs are downloading, or don't exist)
-    const historyNote = members.some((m) => m.history_note === "waiting") ? "waiting" : members.some((m) => m.history_note === "estimated") ? "estimated" : null
     // Invested / returns / XIRR only over funds with complete purchase history (CAMS/KFintech from inception)
     const withCost = holdings.filter(costKnown)
     const invested = withCost.reduce((s, h) => s + (h.invested ?? 0), 0)
@@ -334,7 +344,7 @@ export default function App({ me }: { me: Me }) {
     )
 
     return {
-      members, total, slices, history, flowsKnown, prev, change, asOf, valueDate, est, historyPartial, historyNote,
+      members, total, slices, history, flowsKnown, prev, change, asOf, valueDate, est, historyPartial,
       returns, dashReturns, fixed, metals, manual, grandTotal, allSlices,
       fixedTotal: fixed.reduce((t, r) => t + r.v.value, 0),
       metalTotal: metals.reduce((t, r) => t + r.v.value, 0),
@@ -421,6 +431,16 @@ export default function App({ me }: { me: Me }) {
   const multi = (data?.members.length ?? 0) > 1
   const showMember = multi && who === EVERYONE
   const ready = view && data && data.members.length > 0
+
+  // Notices (components/notices.tsx). A progress notice someone closed comes back on the next update.
+  const { closed, close: closeNotice, reopen } = useClosedNotices()
+  const failedJobs = useFailedJobs()
+  useEffect(() => {
+    if (data && !updating) reopen("updating")
+    if (data && !enriching) reopen("enriching")
+  }, [data, updating, enriching, reopen])
+  const notices = data ? dashboardNotices({ data, market, failed: failedJobs.failed, updating, upload: () => openMembers({ add: true }) }).filter((n) => !closed.includes(n.key)) : []
+  const dismiss = (key: string) => (key.startsWith("job:") ? failedJobs.close(key.slice(4)) : closeNotice(key))
   const activeSips = view?.sips.filter((x) => x.status === "active") ?? []
   const upcoming = upcomingSips(view?.sips ?? [])
   const oneDay = useMemo(() => byFund(daily), [daily])
@@ -496,7 +516,8 @@ export default function App({ me }: { me: Me }) {
             Couldn't load the portfolio: {error}. Reload to try again.
           </p>
         )}
-        {!data && !error && !offline && <div className="pt-8"><LoadingState /></div>}
+        {!data && !error && !offline && <div className="pt-8"><DashboardSkeleton /></div>}
+        {data && <div className="pt-3 sm:pt-4"><NoticeStack notices={notices} onClose={dismiss} /></div>}
         {data && data.members.length === 0 && (data.building ? <BuildingState /> : (
           <Onboarding
             onAdd={() => setAdd("list")}
@@ -516,12 +537,7 @@ export default function App({ me }: { me: Me }) {
         ))}
 
         {ready && (
-          <div className="space-y-8 pt-3 sm:pt-4">
-            {updating ? (
-              <UpdatingBanner stale={data.stale} />
-            ) : (
-              market?.latest_nav_date && !market.final && <NavsUpdatingHint market={market} />
-            )}
+          <div className="space-y-8">
             {multi && tab !== "overview" && <MemberSwitch members={data.members} value={who} onChange={switchMember} />}
 
             {tab === "overview" && (
@@ -551,14 +567,6 @@ export default function App({ me }: { me: Me }) {
                         </span>
                       }
                     />
-                    {view.historyNote && (
-                      <p className="mt-3 flex items-start gap-2 text-[13px] text-muted-foreground" role="status">
-                        {view.historyNote === "waiting" ? <Loader2Icon className="mt-0.5 size-3.5 shrink-0 animate-spin" /> : <InfoIcon className="mt-0.5 size-3.5 shrink-0" />}
-                        {view.historyNote === "waiting"
-                          ? "Enriching your chart: we're fetching daily NAVs for funds you've sold. Until then those months use the NAVs printed in your statement. It updates by itself."
-                          : "Some months use the NAVs printed in your statement: daily NAVs aren't available for a fund you've sold."}
-                      </p>
-                    )}
                   </div>
                   <div className="mt-6 border-t border-border pt-4">
                     {view.dashReturns?.complete ? (

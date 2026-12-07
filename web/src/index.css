@@ -238,6 +238,9 @@
   .expander { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s cubic-bezier(0.3, 0.8, 0.2, 1); }
   .expander > * { overflow: hidden; min-height: 0; }
   .expander[data-open="true"] { grid-template-rows: 1fr; }
+  /* dashboard notices (components/notices.tsx): .expander's height ease, plus a fade and a 6 px slide */
+  .notice > * > * { transition: opacity .35s ease, translate .45s cubic-bezier(0.3, 0.8, 0.2, 1); }
+  .notice[data-open="false"] > * > * { opacity: 0; translate: 0 -6px; }
   .flash { animation: flash 1.1s ease-out; }
 }
 
@@ -247,6 +250,28 @@
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes pop { from { transform: scale(0); } }
+
+/* Loading placeholders (ui/skeleton.tsx; owner, 2026-12-07, in place of the opacity pulse): a soft band of light
+   sweeps left to right every 1.8 s over the muted fill. The gradient is sized and placed against the viewport, so one
+   band crosses every placeholder on screen together (iOS Safari ignores fixed backgrounds: there each one sweeps on
+   its own). The light is the surface white in the light theme and a trace of the foreground in the dark one. With
+   reduced motion it's a still muted block. */
+@layer components {
+  .skeleton-sweep {
+    --sweep-light: color-mix(in srgb, var(--surface) 60%, transparent);
+    background-image: linear-gradient(100deg, transparent 40%, var(--sweep-light) 50%, transparent 60%);
+    background-size: 200vw 100%;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    animation: skeleton-sweep 1.8s ease-in-out infinite;
+  }
+  .dark .skeleton-sweep { --sweep-light: color-mix(in srgb, var(--foreground) 6%, transparent); }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton-sweep { animation: none; background-image: none; }
+  }
+}
+/* The band (the image's middle) runs from 30vw left of the screen to 30vw past its right edge. */
+@keyframes skeleton-sweep { from { background-position: -130vw 0; } to { background-position: 30vw 0; } }
 
 /* Landing page motion (M25b; revised with the owner, 2026-12-02). Each block fades, rises and comes into focus once,
    in about 0.7 s, when it scrolls into view: lib/reveal.ts marks the blocks below the fold .reveal-pending, then

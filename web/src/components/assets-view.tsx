@@ -183,23 +183,6 @@ export function PriceNote({ holdings }: { holdings: Holding[] }) {
   )
 }
 
-/**
- * M34 (plan §21.13 rule 4): shares in a broker holdings statement newer than the CDSL statement but not in it. CDSL's
- * quantities win, so they aren't counted: a newer CDSL statement is asked for.
- */
-export function BrokerNote({ members }: { members: Iterable<Member> }) {
-  const notes = [...members].flatMap((m) => (m.broker_notes ?? []).map((n) => ({ ...n, who: m.name })))
-  if (!notes.length) return null
-  const names = notes.slice(0, 3).map((n) => n.name).join(", ") + (notes.length > 3 ? ` and ${notes.length - 3} more` : "")
-  return (
-    <p className="mt-3 border-t pt-3 text-[12.5px] text-muted-foreground" role="status">
-      {notes.length === 1 ? "1 share" : `${notes.length} shares`} in your {notes[0]!.broker} holdings statement of {day(notes[0]!.as_of)}{" "}
-      {notes.length === 1 ? "isn't" : "aren't"} in your CDSL statement yet ({names}). Upload a newer CDSL statement to count{" "}
-      {notes.length === 1 ? "it" : "them"}.
-    </p>
-  )
-}
-
 export function AssetsView(p: Props) {
   const byKind: Record<Exclude<AssetKind, "fixed">, Holding[]> = { mf: [], etf: [], stock: [], gold: [] }
   for (const h of p.holdings) byKind[holdingKind(h)].push(h)
@@ -285,7 +268,6 @@ export function AssetsView(p: Props) {
             priceLabel={TABLE_LABELS[current].price}
           />
           {current === "stock" && <PriceNote holdings={rows} />}
-          {(current === "stock" || current === "etf") && !p.category && <BrokerNote members={p.members.values()} />}
         </Panel>
         {current === "mf" && !p.category && (p.sips.length > 0 || p.sipsMissing.length > 0) && (
           <div id="sips" className="scroll-mt-24">
