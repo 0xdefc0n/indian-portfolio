@@ -15,6 +15,7 @@ export type AlertKind =
   | 'email_daily_limit' // Email Service's daily quota is used up (§7.3)
   | 'email_config' // a sender or account problem that retrying can't fix (§7.3)
   | 'nav_fetch' // a scheduled NAV fetch got nothing twice (§10.4)
+  | 'kfintech' // KFintech's form kept failing: requests paused, users get the manual steps (§20.1)
 
 export type AlertFields = Record<string, string | number | boolean | null>
 
@@ -30,6 +31,7 @@ const MEANING: Record<AlertKind, string> = {
   email_daily_limit: "Email Service's daily quota is used up: sign-in emails are waiting.",
   email_config: 'Email Service refused to send (sender or account problem). Those emails were dropped.',
   nav_fetch: 'A scheduled NAV fetch got nothing twice in a row.',
+  kfintech: "KFintech's statement form kept failing (blocked, down or changed). Requests are paused for 10 minutes; users see the manual steps.",
 }
 
 /** At most one Telegram message per kind in this long. Every occurrence is still in the logs. */

@@ -272,6 +272,10 @@ export type StatementRequestResult =
   | { mode: "sent"; password: string }
   | { mode: "manual"; password: string; form_url: string; cams_form_url: string }
 
+/** What happened to each PDF of an email sent to the statements inbox (worker lib/email.ts StatementInboxOutcome). */
+export type InboxOutcome = "added" | "queued" | "duplicate" | "password" | "unreadable" | "limit" | "error" | "no_pdf"
+export type InboxInfo = { address: string; last: { at: number; state: "reading" | "done"; outcomes: InboxOutcome[] } | null }
+
 /** KFintech's CAPTCHA for the request form: the image to show, and the sealed session to send back with the answer. */
 export type KfintechCaptcha = { token: string; image: string }
 
@@ -334,7 +338,10 @@ const MESSAGES: Record<string, string> = {
   captcha_expired: "That picture has expired. Try the new one.",
   no_investments: "KFintech found no funds for this email. Use the email on your fund folios.",
   kfintech_refused: "KFintech didn't accept the request. Try again, or use KFintech's page.",
-  kfintech_unavailable: "We couldn't reach KFintech. Try again in a minute, or use KFintech's page.",
+  kfintech_unavailable: "We can't reach KFintech right now. Use KFintech's page instead.",
+  kfintech_busy: "Lots of requests right now. Try again in a minute, or use KFintech's page.",
+  kfintech_wait: "KFintech takes 5 to 10 minutes to email it. Check your inbox first.",
+  inbox_limit: "You've made a lot of new addresses today. Try again tomorrow.",
   kfintech_limit: "That's a lot of requests for today. Try again tomorrow, or use KFintech's page.",
   // SIP changes (M12)
   bad_due_date: "Only the next instalment can be skipped. Reload to see the latest dates.",
@@ -676,10 +683,10 @@ export const api = {
     fetch("/api/metrics", appFetchInit({ ...json({ metric: name }), keepalive: true })).catch(() => undefined)
   },
   kfintechCaptcha: () => call<KfintechCaptcha>("/api/kfintech/captcha", { method: "POST" }),
-  /** The household's own address for forwarding statement emails (§20.1); 404 where the inbox isn't set up. */
-  inbox: () => call<{ address: string }>("/api/inbox"),
+  /** The household's own address for forwarding statement emails, and its last email's status (§20.1). 404 if off. */
+  inbox: () => call<InboxInfo>("/api/inbox"),
   /** A new forwarding address; the old one stops working. */
-  newInbox: () => call<{ address: string }>("/api/inbox/new", { method: "POST" }),
+  newInbox: () => call<InboxInfo>("/api/inbox/new", { method: "POST" }),
   requestStatement: (body: StatementRequest) => call<StatementRequestResult>("/api/kfintech/request", json(body)),
   /**
    * The file and an optional password only: no PAN and no member (D19). XHR, not fetch, so the dialog can tell

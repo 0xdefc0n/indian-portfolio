@@ -10,7 +10,7 @@
 const LABEL = { label: INBOUND_LABEL }
 import PostalMime, { type Address, type Email } from 'postal-mime'
 import { consume } from './rate-limit'
-import { looksLikeStatementsInbox } from './statement-inbox'
+import { fromStatementSender, looksLikeStatementsInbox } from './statement-inbox'
 import { INBOUND_LABEL, sendTelegram, sendTelegramDocument, splitText, telegramEnabled, TEXT_LIMIT } from './telegram'
 
 type InboundEnv = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID' | 'SUPPORT_FORWARD_TO'>
@@ -108,9 +108,10 @@ async function withinMinuteBudget(env: InboundEnv, messages: number, now: number
 export async function handleInboundEmail(message: ForwardableEmailMessage, env: InboundEnv, now = Date.now()): Promise<void> {
   // A statements inbox this Worker doesn't serve (another environment's, or one not set up yet): its mail holds family
   // statements, so it's refused before any copy or Telegram post (CLAUDE.md: no personal financial data elsewhere).
-  if (looksLikeStatementsInbox(message.to)) {
-    console.log('inbound_email', { refused: 'statements_inbox' })
-    message.setReject("This address isn't in use.")
+  // The same for a CAS email itself (a mail filter forwarding to a mistyped address keeps CAMS or KFintech as sender).
+  if (looksLikeStatementsInbox(message.to) || fromStatementSender(message.headers.get('from'))) {
+    console.log('inbound_email', { refused: looksLikeStatementsInbox(message.to) ? 'statements_inbox' : 'statement_sender' })
+    message.setReject("This address doesn't take statements. Check the forwarding address in PocketFolio.")
     return
   }
   const raw = await new Response(message.raw).arrayBuffer()

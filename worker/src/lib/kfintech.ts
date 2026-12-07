@@ -142,6 +142,38 @@ export async function openSession(vault: Vault, token: unknown, now = Date.now()
 
 // ─── KFintech calls ───────────────────────────────────────────────────────────────────────────────────────────────
 
+/** KFintech's answer to the form is a short code or a small JSON; anything bigger isn't one we know. */
+const MAX_ANSWER_BYTES = 16 * 1024
+
+/** The body, or null if it's over `max` bytes (stops reading there: a huge or endless answer costs nothing). */
+async function readCapped(res: Response, max: number): Promise<Uint8Array | null> {
+  if (Number(res.headers.get('content-length') ?? 0) > max) {
+    await res.body?.cancel()
+    return null
+  }
+  const reader = res.body?.getReader()
+  if (!reader) return new Uint8Array()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > max) {
+      await reader.cancel()
+      return null
+    }
+    parts.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const p of parts) {
+    out.set(p, at)
+    at += p.byteLength
+  }
+  return out
+}
+
 class KfinUnavailable extends ApiError {
   constructor(readonly reason: string) {
     super(502, 'kfintech_unavailable')
@@ -181,8 +213,8 @@ export async function startSession(): Promise<{ jar: Record<string, string>; ima
     await cap.body?.cancel()
     throw new KfinUnavailable(`captcha_${cap.status}`)
   }
-  const image = new Uint8Array(await cap.arrayBuffer())
-  if (!image.length || image.length > MAX_CAPTCHA_BYTES) throw new KfinUnavailable('captcha_size')
+  const image = await readCapped(cap, MAX_CAPTCHA_BYTES)
+  if (!image?.length) throw new KfinUnavailable('captcha_size')
   jar = mergeCookies(jar, cap) // the CAPTCHA answer lives in KFintech's server session, keyed by these cookies
   return { jar, image, type }
 }
@@ -255,7 +287,8 @@ export async function submitRequest(jar: Record<string, string>, r: KfinRequest,
     await res.body?.cancel()
     throw new KfinUnavailable(`post_${res.status}`)
   }
-  return readOutcome((await res.text()).slice(0, 4096))
+  const body = await readCapped(res, MAX_ANSWER_BYTES)
+  return body ? readOutcome(new TextDecoder().decode(body)) : 'refused'
 }
 
 export { KfinUnavailable }

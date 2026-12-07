@@ -2524,7 +2524,21 @@ the full history. KFintech emails a Detailed CAS
   stored sealed in `pending_statement_password` under the key `kfintech-request` (REQUEST_PENDING_KEY) before
   KFintech is asked; each request keeps it 30 more days. It is **not** deleted when a statement opens with it, so
   several family members' statements asked for in the same month all open by themselves.
-- **Limits:** 30 CAPTCHAs an hour and 10 submissions a day per household (`LIMITS.kfintech*`).
+- **Limits** (owner, 2026-12-07; `worker/src/lib/kfintech-guard.ts`, checked cheapest first, before any KFintech call):
+  - per household: 30 CAPTCHAs an hour and 10 forms a day (`LIMITS.kfintech*`);
+  - **cooldown**: after a sent request, the household and the email address wait 10 minutes (KFintech takes 5–10
+    to email it): `429 kfintech_wait` with `Retry-After`, shown as "Check your inbox first. You can ask again in N
+    min." The address cooldown spans households, and so does a cap of 5 forms a day per address, so nobody can use us
+    to flood someone's inbox;
+  - **global**: at most 60 CAPTCHAs and 20 forms a minute across all users (`503 kfintech_busy`). Every request
+    leaves from Cloudflare's network, so all users look alike to KFintech's firewall; staying far below what one busy
+    person could do keeps it from blocking us. (The browser can't do it instead: KFintech's session cookie is
+    SameSite=Lax and its endpoints send no CORS headers.)
+  - **circuit breaker**: 5 failures (timeouts, 5xx, refusals) in 10 minutes pause the relay for the rest of the
+    window (`503 kfintech_unavailable`, KFintech isn't called), users get the manual steps, and one Telegram alert
+    (`kfintech`) goes to the owner. A household's refusals count once per window, so one account can't pause it for
+    everyone. The per-address daily cap counts only forms KFintech read (not a mistyped CAPTCHA). KFintech's answers
+    are read through a size cap. Responses with the address or password are `Cache-Control: private, no-store`.
 - **Privacy:** the email and dates go to KFintech only. The email isn't stored; logs hold only the outcome and
   timing. Audit event `statement_requested`. **Privacy policy wording: to do, the owner will say when** (the current
   text says a statement's password isn't kept, which the 30-day request password and the forwarding address change).
@@ -2542,8 +2556,20 @@ the full history. KFintech emails a Detailed CAS
     household's key and looked up by its SHA-256, so the table alone reveals no address. "Get a new address" replaces
     it; the old one is refused at once. The bare address and unknown tags are refused at SMTP time.
   - **Replies** go to the account's sign-in email, never to whoever forwarded it: outcomes only, no names or amounts.
-  - **Never copied:** `handleInboundEmail` refuses any `statements…@` address it doesn't serve before the support copy
-    or Telegram, so a statement can't land there through the catch-all.
+  - **Status in the app** (migration 0017): the inbox row keeps the last email's time, `reading`/`done` and its
+    outcomes. `GET /api/inbox` returns it as `last`; the forward panel polls every 5 s while open (up to 30 min) and
+    shows "Got your email. Reading the statement…", then "Statement added. Updating your dashboard…" and closes the
+    dialog, or what went wrong. A `reading` older than 5 minutes (a crash) counts as no status.
+  - **Never copied:** `handleInboundEmail` refuses, before the support copy or Telegram, any address that looks like
+    a statements inbox (another environment's, or a typo: `statement+…`, `statments+…`, `stmt…`) and any mail from a
+    CAS sender (CAMS, KFintech, CDSL, NSDL domains), so a statement can't land there through the catch-all.
+  - **Security review (2026-12-07), fixed:** the token lookup is an HMAC with `PAN_PEPPER` (rows from the first
+    version are re-keyed on the next `GET /api/inbox`); first use can't make two addresses; emails are capped per
+    address *and* per household (20 an hour); replies are capped (6 an hour per household, 500 a day in all) and
+    skipped when an email had no PDF, so the inbox can't use up the Email Service quota sign-in codes need; "Get a new
+    address" is capped at 5 a day; an unprotected PDF is refused before pdf.js reads any page; inbox failures aren't
+    charged to the owner's upload-failure budget. Known limit: someone with the address *and* a member's PAN could
+    add a made-up statement (PANs aren't secret); the reply to the owner shows it.
   - **Not yet:** Gmail auto-forward filters need the address confirmed first (Gmail emails it a code); we could pass
     that email on to the account's sign-in address. First-time users who set their own password on KFintech's page get
     a "couldn't open it" reply and add it in the app instead.

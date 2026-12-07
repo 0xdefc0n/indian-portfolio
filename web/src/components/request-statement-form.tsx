@@ -14,7 +14,7 @@ import { isoDay, type Period, periodDates, useStatementHelp } from "@/lib/statem
 /** Codes after which a new CAPTCHA is needed (KFintech clears its answer after every try). */
 const NEW_CAPTCHA = new Set(["captcha_wrong", "captcha_expired", "no_investments", "kfintech_refused"])
 /** Codes where KFintech's own page is the way forward. */
-const OFFER_MANUAL = new Set(["kfintech_unavailable", "kfintech_refused", "kfintech_limit"])
+const OFFER_MANUAL = new Set(["kfintech_unavailable", "kfintech_refused", "kfintech_limit", "kfintech_busy"])
 const LINK = "-my-2 inline-flex items-center gap-1 py-2 text-primary underline-offset-4 hover:underline"
 
 const PERIODS: { id: Period; label: string }[] = [
@@ -72,6 +72,17 @@ function Captcha({ captcha, loading, onRefresh }: { captcha: KfintechCaptcha | n
   )
 }
 
+/** The message for an error; a "wait" says how many minutes (KFintech takes 5 to 10 to email a statement). */
+function problemOf(err: unknown): Problem {
+  const code = err instanceof ApiFailure ? err.code : null
+  const message = (err as Error).message
+  if (code === "kfintech_wait" && err instanceof ApiFailure) {
+    const min = Math.max(1, Math.ceil(Number(err.data.retry_after ?? 600) / 60))
+    return { code, message: `${message} You can ask again in ${min} min.` }
+  }
+  return { code, message }
+}
+
 type Sent = StatementRequestResult & { email: string; from: string; to: string }
 type Problem = { message: string; code: string | null }
 
@@ -80,7 +91,7 @@ type Problem = { message: string; code: string | null }
  * and the user only types its CAPTCHA; otherwise, or if KFintech can't be reached, we give the steps for its page.
  * No PAN (optional on KFintech's form) and no password field: we make the password and keep it for the upload.
  */
-export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
+export function RequestStatementForm({ onUpload, onAdded }: { onUpload: () => void; onAdded?: () => void }) {
   const { config, email: myEmail } = useStatementHelp()
   const auto = config ? config.features.kfintech_auto : null
   const [period, setPeriod] = useState<Period>("all")
@@ -99,7 +110,7 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
       setCaptcha(await api.kfintechCaptcha())
     } catch (err) {
       setCaptcha(null)
-      setProblem({ message: (err as Error).message, code: err instanceof ApiFailure ? err.code : null })
+      setProblem(problemOf(err))
     } finally {
       setCaptchaLoading(false)
     }
@@ -137,7 +148,7 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
       setResult({ ...res, email: body.email, from: body.from_date, to: body.to_date })
     } catch (err) {
       const code = err instanceof ApiFailure ? err.code : null
-      setProblem({ message: (err as Error).message, code })
+      setProblem(problemOf(err))
       if (!manual && code && NEW_CAPTCHA.has(code)) void loadCaptcha()
     } finally {
       setBusy(false)
@@ -159,7 +170,7 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
             <p className="mt-1 text-muted-foreground">KFintech will email it to {result.email} in a few minutes.</p>
           </div>
         </div>
-        <ForwardEmail open note="When KFintech's email arrives, forward it to this address. We'll add the statement for you." />
+        <ForwardEmail open onAdded={onAdded} note="When KFintech's email arrives, forward it to this address. We'll add the statement for you." />
         <PasswordLine password={result.password} />
         <Button type="button" variant="outline" className="h-11" onClick={onUpload}>Or upload the PDF</Button>
       </div>
@@ -187,7 +198,7 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
           </a>{" "}
           with the same details.
         </p>
-        <ForwardEmail open note="When the email arrives, forward it to this address. We'll add the statement for you." />
+        <ForwardEmail open onAdded={onAdded} note="When the email arrives, forward it to this address. We'll add the statement for you." />
         <Button type="button" variant="outline" className="h-11" onClick={onUpload}>Or upload the PDF</Button>
       </div>
     )
@@ -210,7 +221,7 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
           </div>
         )}
       </div>
-      {auto && <Captcha captcha={captcha} loading={captchaLoading} onRefresh={() => void loadCaptcha()} />}
+      {auto && (captcha || captchaLoading || !problem) && <Captcha captcha={captcha} loading={captchaLoading} onRefresh={() => void loadCaptcha()} />}
       {problem && (
         <div className="grid gap-2" role="alert">
           <p className="text-sm text-loss">{problem.message}</p>
@@ -225,7 +236,7 @@ export function RequestStatementForm({ onUpload }: { onUpload: () => void }) {
         {busy && <Loader2Icon className="animate-spin" />}
         {busy ? "Sending…" : auto ? "Send request" : "Show me how"}
       </Button>
-      <ForwardEmail open note="When KFintech's email arrives, forward it to this address. We'll add the statement for you." />
+      <ForwardEmail open onAdded={onAdded} note="When KFintech's email arrives, forward it to this address. We'll add the statement for you." />
     </form>
   )
 }
